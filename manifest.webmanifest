@@ -1,0 +1,23 @@
+{
+  "name": "PixelProTech Health",
+  "short_name": "PPT Health",
+  "description": "Patient understanding, clinical intake, healthcare navigation & medicine discovery. No shame. No judgement. Just help.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07070A",
+  "theme_color": "#07070A",
+  "lang": "en-ZA",
+  "categories": ["health", "medical"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Talk to PixelProTech Health", "short_name": "Talk", "url": "/" },
+    { "name": "Find public healthcare", "short_name": "Find care", "url": "/#care" }
+  ]
+}

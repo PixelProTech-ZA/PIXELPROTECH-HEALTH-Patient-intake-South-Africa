@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pixelprotech-health",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  "secrets": {
+    "required": ["GEMINI_API_KEY"]
+  },
+  "vars": {
+    "GEMINI_MODEL": "gemini-2.5-flash-lite"
+  }
+}

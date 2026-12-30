@@ -1,0 +1,18 @@
+{
+  "name": "pixelprotech-health",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PixelProTech Health — patient intake PWA (Talk / Write / Show), Cloudflare Worker + Gemini API.",
+  "main": "worker.js",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "start:node": "node server.js",
+    "check": "node --check app.js && node --check server.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "engines": { "node": ">=18" }
+}

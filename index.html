@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07070A">
+<meta name="description" content="PixelProTech Health — patient understanding, clinical intake, healthcare navigation & medicine discovery. No shame. No judgement. Just help.">
+<title>PixelProTech Health</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800&family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="ambient" aria-hidden="true"><span class="glow g1"></span><span class="glow g2"></span><div class="gridlines"></div></div>
+
+<div class="phone" id="app">
+  <!-- App bar -->
+  <header class="appbar">
+    <img class="brandmark" src="logo.webp" alt="PixelProTech logo">
+    <div class="brandtext">
+      <strong>PIXELPROTECH <span>HEALTH</span></strong>
+      <small id="modeLine">Patient intake · South Africa</small>
+    </div>
+    <button class="iconbtn" id="installBtn" hidden aria-label="Install app" title="Install app">
+      <svg viewBox="0 0 24 24"><path d="M12 3v10.6l3.3-3.3 1.4 1.4L12 16.4l-4.7-4.7 1.4-1.4L12 13.6V3zM5 19h14v2H5z"/></svg>
+    </button>
+    <button class="iconbtn" id="privacyBtn" aria-label="Privacy" title="Privacy">
+      <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3zm-1.2 14.6l5-5-1.4-1.4-3.6 3.6-1.6-1.6-1.4 1.4 3 3z"/></svg>
+    </button>
+  </header>
+
+  <!-- Emergency strip (revealed by triage) -->
+  <div class="emergency" id="emergencyBanner" hidden role="alert">
+    <div class="emergency-top"><span class="pulse-dot"></span><strong>Possible emergency — stop and get help now</strong></div>
+    <p>Your description may need urgent medical assessment. Do not wait for this chat to finish.</p>
+    <div class="emergency-actions">
+      <a class="emg-btn" href="tel:112">Call 112 <small>cellphone</small></a>
+      <a class="emg-btn outline" href="tel:10177">Ambulance 10177</a>
+    </div>
+  </div>
+
+  <main id="screens">
+    <!-- ============ CHAT / INTAKE ============ -->
+    <section class="screen active" id="screen-home">
+      <div class="col-intro">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">THE PATIENT TELLS THEIR STORY</p>
+          <h1>You speak.<br>We organise.<br><span>A clinician decides.</span></h1>
+          <p class="hero-sub">Explain how you feel — by voice, in writing, or with a photo. PixelProTech turns it into a clear summary for a nurse or doctor, and helps you find the right public clinic, hospital or pharmacy.</p>
+        </div>
+        <img class="hero-logo" src="logo.webp" alt="">
+      </div>
+
+      <div class="entry-grid" role="group" aria-label="How do you want to explain how you feel?">
+        <button class="entry talk" id="entryTalk">
+          <span class="entry-ico"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm7-3a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11H3a9 9 0 0 0 8 8.9V22h2v-2.1A9 9 0 0 0 21 11h-2z"/></svg></span>
+          <strong>Talk</strong><small>Speak naturally, any words</small>
+        </button>
+        <button class="entry write" id="entryWrite">
+          <span class="entry-ico"><svg viewBox="0 0 24 24"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7.1c.4-.4.4-1 0-1.4l-2.4-2.4a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8 1.8-1.8z"/></svg></span>
+          <strong>Write</strong><small>Type it your way</small>
+        </button>
+        <button class="entry show" id="entryShow">
+          <span class="entry-ico"><svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2L7.2 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.2L15 2H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg></span>
+          <strong>Show</strong><small>Photo of a visible symptom</small>
+        </button>
+      </div>
+
+      <div class="quick-title">Start with what you feel</div>
+      <div class="chips" id="symptomChips"></div>
+
+      <div class="severity-card">
+        <div class="sev-head"><span>How bad is it right now?</span><output id="sevOut">Not set</output></div>
+        <input type="range" id="severity" min="0" max="10" value="0" step="1" aria-label="Severity from 0 to 10">
+        <div class="sev-scale"><span>0 · none</span><span>5 · moderate</span><span>10 · worst</span></div>
+      </div>
+
+      </div>
+      <div class="col-chat">
+      <div class="chat" id="chat" aria-live="polite"></div>
+
+      <div class="photo-preview-wrap" id="photoWrap" hidden>
+        <img id="photoPreview" alt="Your uploaded photo preview">
+        <div>
+          <strong>Photo ready — not saved</strong>
+          <p>This image is processed for this conversation only and is not stored by default.</p>
+          <button class="linkbtn" id="removePhoto">Remove photo</button>
+        </div>
+      </div>
+
+      <div class="composer">
+        <label class="micbtn" id="micBtn" title="Talk (voice)">
+          <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm7-3a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11H3a9 9 0 0 0 8 8.9V22h2v-2.1A9 9 0 0 0 21 11h-2z"/></svg>
+          <span id="micLabel">Talk</span>
+        </label>
+        <label class="micbtn" title="Show (camera)">
+          <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2L7.2 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.2L15 2H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>
+          <span>Show</span>
+          <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+        </label>
+        <textarea id="composerText" rows="1" placeholder="Write how you feel… ordinary words are fine." aria-label="Describe how you feel"></textarea>
+        <button class="sendbtn" id="sendBtn" aria-label="Send">
+          <svg viewBox="0 0 24 24"><path d="M3.4 20.4l17.8-7.5c.8-.3.8-1.5 0-1.8L3.4 3.6c-.7-.3-1.5.2-1.5 1v5.4c0 .5.3.9.8 1l12 1c.6.1.6 1 0 1.1l-12 1c-.5.1-.8.5-.8 1v5.4c0 .8.8 1.2 1.5.9z"/></svg>
+        </button>
+      </div>
+      <p class="composer-note" id="composerNote">Not a diagnosis. A professional makes the medical decision.</p>
+
+      <div class="langrow">
+        <label for="langSel">Language for Talk</label>
+        <select id="langSel">
+          <option value="en-ZA">English (SA)</option>
+          <option value="zu-ZA">isiZulu</option>
+          <option value="xh-ZA">isiXhosa</option>
+          <option value="af-ZA">Afrikaans</option>
+          <option value="st-ZA">Sesotho</option>
+          <option value="tn-ZA">Setswana</option>
+          <option value="ts-ZA">Xitsonga</option>
+          <option value="ve-ZA">Tshivenda</option>
+          <option value="nr-ZA">isiNdebele</option>
+          <option value="ss-ZA">siSwati</option>
+        </select>
+      </div>
+    </div>
+    </section>
+
+    <!-- ============ CARE NAVIGATION ============ -->
+    <section class="screen" id="screen-care">
+      <h2 class="screen-title">Where to get help <span>Public healthcare first</span></h2>
+      <div class="card">
+        <p class="card-note">Location is used only to find nearby appropriate facilities. You can type it instead of sharing GPS — nothing is forced, and exact coordinates are not stored.</p>
+        <div class="loc-actions">
+          <button class="btn primary" id="gpsBtn">📍 Use my GPS location</button>
+          <button class="btn ghost" id="manualLocBtn">Type my location</button>
+        </div>
+        <div id="manualLoc" hidden>
+          <div class="formrow">
+            <select id="provinceSel"><option value="">Province…</option><option>Gauteng</option><option>KwaZulu-Natal</option><option>Western Cape</option><option>Eastern Cape</option><option>Free State</option><option>Limpopo</option><option>Mpumalanga</option><option>Northern Cape</option><option>North West</option></select>
+            <input id="locText" type="text" placeholder="Town / suburb / nearby landmark">
+          </div>
+        </div>
+        <p class="loc-status" id="locStatus" role="status"></p>
+        <div class="formrow">
+          <select id="facilityType">
+            <option value="clinic">Public clinic / CHC</option>
+            <option value="hospital">District / regional hospital</option>
+            <option value="hospital">Provincial referral hospital</option>
+            <option value="pharmacy">Pharmacy</option>
+            <option value="hospital">Children's hospital</option>
+          </select>
+          <button class="btn teal" id="findCareBtn">Find facilities</button>
+        </div>
+        <label class="checkline"><input type="checkbox" id="hasReferral"> I have a referral letter / named receiving hospital</label>
+        <input id="referralText" type="text" placeholder="Receiving hospital from your referral (if any)" hidden>
+      </div>
+      <div id="facilityList"></div>
+      <div class="card">
+        <strong>Confirm before you travel</strong>
+        <p class="card-note">Operating hours and services change. Phone the facility first. Public fees and eligibility vary by service — the facility confirms what applies to you. For emergencies, call <a href="tel:112">112</a> or <a href="tel:10177">10177</a>.</p>
+      </div>
+    </section>
+
+    <!-- ============ MEDICINE ============ -->
+    <section class="screen" id="screen-medicine">
+      <h2 class="screen-title">Medicine discovery <span>Information only — never a prescription</span></h2>
+      <div class="card safety-card">
+        <strong>Before medicine information, tell us (optional but safer)</strong>
+        <div class="safety-grid" id="safetyGrid">
+          <label><input type="checkbox" data-safety="ageGroup"> I am an adult (18+)</label>
+          <label><input type="checkbox" data-safety="pregnancy"> Pregnant or breastfeeding</label>
+          <label><input type="checkbox" data-safety="allergies"> Known medicine allergies</label>
+          <label><input type="checkbox" data-safety="currentMeds"> Taking other medicines</label>
+          <label><input type="checkbox" data-safety="liverKidney"> Liver or kidney problems</label>
+          <label><input type="checkbox" data-safety="child"> This is for a child</label>
+        </div>
+        <p class="card-note" id="safetyNote">If any box besides “adult” applies, a pharmacist or prescriber must confirm suitability and dose for you personally. We show label information only.</p>
+      </div>
+      <div class="medcats" id="medCats"></div>
+      <div id="medResults"></div>
+      <div class="card">
+        <strong>Verified sources</strong>
+        <div class="source-links">
+          <a href="https://medsinfo.sahpra.org.za/" target="_blank" rel="noopener">SAHPRA MedsInfo ↗</a>
+          <a href="https://www.clicks.co.za/medicinesPage" target="_blank" rel="noopener">Clicks medicines ↗</a>
+          <a href="https://www.dischem.co.za/" target="_blank" rel="noopener">Dis-Chem ↗</a>
+        </div>
+        <p class="card-note">Prices and stock are shown only when a live catalogue source provides them — never invented. A retailer listing does not mean a medicine suits you.</p>
+      </div>
+    </section>
+
+    <!-- ============ SUMMARY / HANDOVER ============ -->
+    <section class="screen" id="screen-summary">
+      <h2 class="screen-title">Your health summary <span>Take this to the nurse or doctor</span></h2>
+      <div class="card handover-card">
+        <dl id="handoverList"></dl>
+        <p class="disclaimer">Important: this is a patient-generated intake summary, not a medical diagnosis or prescription. Unknown items stay unknown — they are never marked normal.</p>
+        <div class="handover-actions">
+          <button class="btn primary" id="copyHandover">Copy summary</button>
+          <button class="btn teal" id="downloadHandover">Download .txt</button>
+          <button class="btn ghost" id="shareHandover">Share</button>
+        </div>
+        <p class="loc-status" id="handoverStatus" role="status"></p>
+      </div>
+      <div class="card">
+        <strong>Your data on this device</strong>
+        <p class="card-note">This conversation is kept in this browser on this device only. No account, no ads, no selling health information. Photos are not saved by default.</p>
+        <button class="btn danger-ghost" id="clearDataBtn">Clear my conversation &amp; photo</button>
+      </div>
+    </section>
+
+    <!-- ============ ABOUT ============ -->
+    <section class="screen" id="screen-about">
+      <h2 class="screen-title">About PixelProTech</h2>
+      <div class="about-hero card">
+        <img src="logo.webp" alt="PixelProTech logo — violet and teal pixel squares">
+        <p><strong>PIXELPROTECH SOLUTIONS</strong><br>PixelProTech Health — patient understanding, clinical intake, healthcare navigation &amp; medicine discovery for South Africa.</p>
+        <p class="tagline">No shame. No judgement. Just help.</p>
+      </div>
+      <div class="card principle">
+        <p>THE PATIENT TELLS THEIR STORY.<br>THE AI ORGANISES THE INFORMATION.<br><strong>THE HEALTHCARE PROFESSIONAL MAKES THE MEDICAL DECISION.</strong></p>
+      </div>
+      <div class="card director-card">
+        <img src="director.webp" alt="Lindokuhle Rojas Mabika, Director of PixelProTech Solutions">
+        <div>
+          <p class="eyebrow">DIRECTOR</p>
+          <h3>Lindokuhle Rojas Mabika</h3>
+          <p class="card-note" id="directorNameNote">Director, PixelProTech Solutions (Pty) Ltd</p>
+          <p class="card-note">Built in South Africa, for South African patients — in the languages they actually speak, with dignity for every body and every condition.</p>
+        </div>
+      </div>
+      <div class="card">
+        <strong>What we do</strong>
+        <ul class="about-list">
+          <li>🎙️ Talk, ✍️ Write, 📷 Show — three ways to explain how you feel</li>
+          <li>🩺 Guided intake that asks only what matters, step by step</li>
+          <li>🚨 Emergency warning signs recognised first, always</li>
+          <li>📍 Public clinic → hospital referral navigation</li>
+          <li>💊 Medicine information from SAHPRA &amp; verified retailers</li>
+          <li>📋 A clean handover summary for nurses and doctors</li>
+          <li>🔒 Privacy by default — consent first, photos never stored by default</li>
+        </ul>
+      </div>
+      <div class="card">
+        <strong>Our limits, stated plainly</strong>
+        <p class="card-note">PixelProTech Health is not a doctor, nurse, pharmacist or ambulance service. It does not diagnose, prescribe, book appointments or dispatch emergency services. Clinical pathways require review by qualified South African healthcare professionals before live deployment.</p>
+      </div>
+      <p class="footer-line">PIXELPROTECH HEALTH · PIXELPROTECH SOLUTIONS</p>
+    </section>
+  </main>
+
+  <!-- Bottom navigation (Android / Material 3) -->
+  <nav class="bottomnav" aria-label="Main">
+    <button class="navitem active" data-screen="home"><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3l9-8z"/></svg><span>Home</span></button>
+    <button class="navitem" data-screen="care"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>Care</span></button>
+    <button class="navitem" data-screen="medicine"><svg viewBox="0 0 24 24"><path d="M10.5 3h3v7.5h7.5v3h-7.5V21h-3v-7.5H3v-3h7.5V3z" transform="rotate(45 12 12)"/></svg><span>Medicine</span></button>
+    <button class="navitem" data-screen="summary"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6V2zm9 1.5V8h4.5L15 3.5zM8 12h8v2H8v-2zm0 4h8v2H8v-2zm0-8h5v2H8V8z"/></svg><span>Summary</span></button>
+    <button class="navitem" data-screen="about"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg><span>About</span></button>
+  </nav>
+
+  <!-- Privacy / consent sheet -->
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle"></div>
+      <h3 id="sheetTitle">🔒 Privacy, in plain language</h3>
+      <div id="sheetBody"></div>
+      <div class="sheet-actions" id="sheetActions"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
