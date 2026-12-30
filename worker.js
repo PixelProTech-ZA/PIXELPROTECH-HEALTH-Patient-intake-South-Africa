@@ -2,7 +2,7 @@
    The Gemini key lives ONLY here, as a Worker secret. Never in client code.
    Set it with:  wrangler secret put GEMINI_API_KEY
    Free-tier model (change GEMINI_MODEL if Google retires it):
-     gemini-2.5-flash-lite  — free quota, fast, enough for intake organisation.
+     gemini-3.5-flash-lite  — free quota, fast, enough for intake organisation.
    server.js is the same logic for plain Node/VPS hosting. */
 
 const SYSTEM = `You are PixelProTech Health, built by PixelProTech Solutions (South Africa). Central principle: THE PATIENT TELLS THEIR STORY. THE AI ORGANISES THE INFORMATION. THE HEALTHCARE PROFESSIONAL MAKES THE MEDICAL DECISION. You are NOT a doctor, nurse or pharmacist and never claim to be.
@@ -25,7 +25,7 @@ Rules (non-negotiable):
   👨‍⚕️ NEXT STEP — what to do now (clinic today, pharmacist, emergency, etc.)
 Keep it short and scannable. One language: the patient's.`;
 
-const MODEL = "gemini-2.5-flash-lite";
+const MODEL = "gemini-3.5-flash-lite";
 
 async function geminiChat(env, messages, photo, severity, safety) {
   const key = env.GEMINI_API_KEY;
@@ -136,7 +136,7 @@ export default {
       try {
         const out = await geminiChat(env, data.messages || [], data.photo, data.severity, data.safety);
         if (out?.reply) return json(out);
-      } catch (e) { /* fall through to safe fallback */ }
+      } catch (e) { console.log(e.message); }
       const lastUser = [...(data.messages || [])].reverse().find((m) => m.role === "user");
       return json(fallbackReply(lastUser?.text || ""));
     }
