@@ -18,59 +18,83 @@ Rules (non-negotiable):
 - MEDICINES: education/discovery only, NEVER personalised prescribing or dosing. Before medicine specifics, eligibility depends on age, conditions, allergies, current medicines, pregnancy/breastfeeding, liver/kidney problems, prior reactions. Never recommend combining medicines, doubling a missed dose, using someone else's prescription, or prescription-only medicines without a clinician + valid prescription. Never invent products, prices, stock, ingredients or links. Prefer SAHPRA, then official leaflets, then verified retailer catalogues; say clearly when live price/stock is unverified.
 - FACILITIES: never invent clinics, addresses, hours or phone numbers. Never claim to have booked, dispatched, contacted or saved anything unless a tool result actually confirms it. Say "appropriate healthcare facility", not "better hospital", without validated evidence.
 - Special caution: children, infants, pregnancy, older adults, disability, immunocompromised, multimorbidity, polypharmacy.
-- Response shape when relevant (do not force every section):
-  🩺 WHAT I UNDERSTAND — short summary in their words
-  🔍 LET'S CLARIFY — the next 2-4 relevant questions
-  🚨 URGENCY — only when warning signs are reported/possible
-  👨‍⚕️ NEXT STEP — what to do now (clinic today, pharmacist, emergency, etc.)
-Keep it short and scannable. One language: the patient's.`;
+HOW TO TALK (very important):
+- Talk like a calm, attentive person, not a form. First answer what the patient just said or asked, in one or two sentences that show you understood the specific detail.
+- Then ask at most 2 questions, chosen by what matters most for THIS complaint. Never ask for something already answered anywhere in the conversation.
+- Under 90 words. No headings, no lists, no repeated disclaimers. Simple English, or the patient's language.
+- When you have the main facts (what, where, since when, how bad, medicines, allergies), stop asking. Say so, give the next step, and suggest they open the summary.
+
+OUTPUT FORMAT:
+- If an emergency sign may be present, output only [[EMERGENCY]] and nothing else.
+- Otherwise write your reply, then on a new last line: [[OPTIONS]] answer one | answer two | answer three
+  (short answers the PATIENT could tap, matching your questions).`;
 
 const MODEL = "gemini-3.5-flash-lite";
 
-async function geminiChat(env, messages, photo, severity, safety) {
+// Streams the reply as plain text so the patient sees words as they are written.
+// Returns null when no key is set; throws if Gemini fails before any text arrives.
+async function geminiStream(env, messages, photo, severity, safety) {
   const key = env.GEMINI_API_KEY;
   if (!key) return null;
-  const parts = [];
-  const hist = messages.slice(-14).map((m) => ({
+  // Canned backup messages are left out so the model does not copy their style.
+  const contents = messages.slice(-14).filter((m) => !m.basic).map((m) => ({
     role: m.role === "user" ? "user" : "model",
-    parts: [{ text: `[${m.role === "user" ? "PATIENT" : "ASSISTANT"}] ${m.text}` }],
+    parts: [{ text: String(m.text || "") }],
   }));
-  const ctx = `Context provided by the app (not patient words): self-rated severity ${severity ?? 0}/10. Safety flags patient ticked: ${JSON.stringify(safety || {})}.`;
-  hist.push({ role: "user", parts: [{ text: ctx }] });
+  const ctx = `(App note, not patient words: self-rated severity ${severity ?? 0}/10; safety flags ticked: ${JSON.stringify(safety || {})}.)`;
+  const last = contents[contents.length - 1];
+  if (last?.role === "user") last.parts.push({ text: ctx });
+  else contents.push({ role: "user", parts: [{ text: ctx }] });
   if (photo?.data) {
-    hist.push({
-      role: "user",
-      parts: [
-        { inlineData: { mimeType: photo.mime || "image/jpeg", data: photo.data } },
-        { text: "The patient uploaded this photo of a visible symptom. Describe only what is visibly present, note image-quality limits, ask relevant follow-ups. Do not diagnose from the photo alone." },
-      ],
-    });
+    contents[contents.length - 1].parts.push(
+      { inlineData: { mimeType: photo.mime || "image/jpeg", data: photo.data } },
+      { text: "Photo of a visible symptom. Describe only what is visible, note image limits, do not diagnose from it." }
+    );
   }
-  const body = {
-    systemInstruction: { parts: [{ text: SYSTEM }] },
-    contents: hist,
-    generationConfig: {
-      temperature: 0.35, maxOutputTokens: 900,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: {
-          reply: { type: "STRING" },
-          emergency: { type: "BOOLEAN" },
-          followups: { type: "ARRAY", items: { type: "STRING" } },
-        },
-        required: ["reply", "emergency", "followups"],
-      },
-    },
-  };
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+    `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || MODEL}:streamGenerateContent?alt=sse&key=${key}`,
+    {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents,
+        generationConfig: { maxOutputTokens: 1200, thinkingConfig: { thinkingLevel: env.THINKING_LEVEL || "minimal" } },
+      }),
+    }
   );
-  if (!res.ok) throw new Error("gemini " + res.status);
-  const json = await res.json();
-  const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-  return JSON.parse(text);
+  if (!res.ok) throw new Error("gemini " + res.status + " " + (await res.text()).slice(0, 300));
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  const nextText = async () => {
+    for (;;) {
+      const nl = buf.indexOf("\n");
+      if (nl >= 0) {
+        const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        const parts = JSON.parse(line.slice(5)).candidates?.[0]?.content?.parts || [];
+        const text = parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
+        if (text) return text;
+        continue;
+      }
+      const { value, done } = await reader.read();
+      if (done) return null;
+      buf += value;
+    }
+  };
+  const first = await nextText();
+  if (first === null) throw new Error("gemini empty reply");
+  const enc = new TextEncoder();
+  let pending = first;
+  return new Response(new ReadableStream({
+    async pull(c) {
+      const text = pending ?? (await nextText());
+      pending = null;
+      if (text === null) c.close(); else c.enqueue(enc.encode(text));
+    },
+    cancel() { reader.cancel(); },
+  }), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
 function fallbackReply(lastUserText = "") {
@@ -129,16 +153,16 @@ async function facilities(env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/health") return json({ ok: true, ai: env.GEMINI_API_KEY ? "configured" : "not configured (offline intake fallback active)", model: MODEL });
+    if (url.pathname === "/api/health") return json({ ok: true, ai: env.GEMINI_API_KEY ? "configured" : "not configured (offline intake fallback active)", model: env.GEMINI_MODEL || MODEL });
     if (url.pathname === "/api/chat" && request.method === "POST") {
       let data = {};
       try { data = await request.json(); } catch { return json({ error: "bad json" }, 400); }
       try {
-        const out = await geminiChat(env, data.messages || [], data.photo, data.severity, data.safety);
-        if (out?.reply) return json(out);
+        const out = await geminiStream(env, data.messages || [], data.photo, data.severity, data.safety);
+        if (out) return out;
       } catch (e) { console.log(e.message); }
       const lastUser = [...(data.messages || [])].reverse().find((m) => m.role === "user");
-      return json(fallbackReply(lastUser?.text || ""));
+      return json({ ...fallbackReply(lastUser?.text || ""), basic: true });
     }
     if (url.pathname === "/api/facilities") return facilities(env, url);
     if (url.pathname.startsWith("/api/")) return json({ error: "not found" }, 404);

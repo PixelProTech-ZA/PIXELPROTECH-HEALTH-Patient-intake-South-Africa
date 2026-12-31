@@ -1,6 +1,6 @@
 /* PixelProTech Health — service worker. App-shell cache only.
    Patient data is never cached: /api/ requests always go to the network. */
-const CACHE = "ppt-health-v3";
+const CACHE = "ppt-health-v4";
 const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png",
   "./logo.webp", "./director.webp"];

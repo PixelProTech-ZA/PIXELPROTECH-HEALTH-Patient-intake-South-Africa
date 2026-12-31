@@ -163,10 +163,22 @@ async function sendText(text, photo) {
 
   if (isEmergencyText(text)) { triggerEmergency(text); return; }
 
+  $("#composerText").value = ""; autoGrow();
   const typing = addMsg("bot", "", { typing: true });
+  // Backup questions are labelled, so they are never mistaken for the AI.
+  const basic = (reply, options) => {
+    typing.remove();
+    state.messages.push({ role: "bot", text: reply, basic: true }); save();
+    addMsg("bot", reply);
+    addFollowups(options);
+    $("#composerNote").textContent = "Basic mode: the AI is not answering right now. These are standard questions. Your answers are saved on this device.";
+  };
+  let bubble = null, raw = "";
+  const visible = () => raw.split("[[")[0].replace(/\[$/, "").trim();
   try {
     const res = await fetch("/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(30000),
       body: JSON.stringify({
         messages: state.messages.slice(-14),
         severity: state.severity,
@@ -175,23 +187,44 @@ async function sendText(text, photo) {
       }),
     });
     if (!res.ok) throw new Error("api " + res.status);
-    const data = await res.json();
+    if ((res.headers.get("content-type") || "").includes("json")) {
+      const data = await res.json();
+      if (data.emergency) { typing.remove(); triggerEmergency(text); return; }
+      if (data.reply && !data.basic) { // server.js sends full AI replies this way
+        typing.remove();
+        state.messages.push({ role: "bot", text: data.reply }); save();
+        addMsg("bot", data.reply);
+        addFollowups(data.followups);
+        return;
+      }
+      basic(data.reply || fallbackReply(text), data.followups || fallbackFollowups(text));
+      return;
+    }
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      raw += decoder.decode(value, { stream: true });
+      if (raw.includes("[[EMERGENCY]]")) break;
+      if (!visible()) continue;
+      if (!bubble) { typing.remove(); bubble = addMsg("bot", " "); }
+      bubble.textContent = visible();
+      bubble.scrollIntoView({ block: "end" });
+    }
     typing.remove();
-    if (data.emergency) { triggerEmergency(text); return; }
-    const reply = data.reply || fallbackReply(text);
-    state.messages.push({ role: "bot", text: reply }); save();
-    addMsg("bot", reply);
-    addFollowups(data.followups || fallbackFollowups(text));
+    if (raw.includes("[[EMERGENCY]]")) { bubble?.remove(); triggerEmergency(text); return; }
+    if (!visible()) throw new Error("empty");
+    state.messages.push({ role: "bot", text: visible() }); save();
+    addFollowups((raw.split("[[OPTIONS]]")[1] || "").split("|").map((o) => o.trim()).filter(Boolean));
+    $("#composerNote").textContent = "";
   } catch {
-    typing.remove();
-    const reply = fallbackReply(text);
-    state.messages.push({ role: "bot", text: reply }); save();
-    addMsg("bot", reply);
-    addFollowups(fallbackFollowups(text));
-    $("#composerNote").textContent = "AI server unreachable right now — your answers are still saved on this device. Summary works offline.";
+    if (bubble && visible()) {
+      state.messages.push({ role: "bot", text: visible() }); save();
+      $("#composerNote").textContent = "The reply was cut off. Please send that again.";
+    } else basic(fallbackReply(text), fallbackFollowups(text));
   }
-  $("#composerText").value = ""; autoGrow();
 }
+
 function escapeHtml(s) { return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 
 /* offline / no-key fallback: safe clarifying intake, never a diagnosis */
