@@ -298,3 +298,23 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   .sheet{width:520px;border-radius:14px}
   .toast{position:fixed;bottom:32px}
 }
+
+/* ---------- chat-first home ---------- */
+:root,.brandtext strong,.screen-title,.sheet h3{font-family:"Space Grotesk",system-ui,sans-serif}
+.ambient .gridlines{display:none}
+#screen-home.active{display:flex;flex-direction:column;min-height:100%;max-width:640px;margin:0 auto}
+#screen-home .chat{flex:1;gap:16px}
+#screen-home .msg{font-size:17px}
+#screen-home .msg.bot{background:none;border:0;padding:4px 2px;max-width:100%}
+.dock{position:sticky;bottom:70px}
+.starters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+#screen-home .composer{display:block;background:#15121f;border:1px solid #332c4d;border-radius:24px;padding:14px;box-shadow:0 0 50px rgba(123,47,255,.25)}
+.composer textarea{width:100%;background:none;border:0;color:var(--ink);font:inherit;font-size:17px;resize:none}
+.tools{display:flex;gap:8px;align-items:center;margin-top:8px}
+.tool{display:flex;gap:6px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:20px;font-size:13px;cursor:pointer}
+.tool svg{width:18px;height:18px;fill:currentColor}
+.tool.on{background:var(--violet)}
+.tools select{min-width:0;flex:1;background:none;border:0;color:var(--muted);font-size:12px}
+.tools .sendbtn{margin-left:auto;flex-shrink:0}
+#screen-home .chat>*{scroll-margin-bottom:300px}
+#screen-home .followups{display:flex;flex-wrap:wrap;gap:8px}

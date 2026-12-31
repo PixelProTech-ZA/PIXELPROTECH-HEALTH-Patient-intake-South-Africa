@@ -28,7 +28,6 @@ const RED_FLAGS = [
 ];
 const isEmergencyText = (t) => RED_FLAGS.some((r) => r.test(t || ""));
 
-const QUICK_SYMPTOMS = ["Headache", "Fever", "Back pain", "Stomach pain", "Cough", "Chest feels heavy", "Dizzy", "Skin rash", "Swollen ankle", "Toothache", "Body aches", "Burning when I urinate"];
 
 const MED_CATS = [
   { icon: "🤕", name: "Headache & pain relief", q: "pain relief", note: "Painkillers differ by ingredient — paracetamol and ibuprofen are not interchangeable for everyone." },
@@ -90,27 +89,13 @@ if (location.hash === "#care") showScreen("care");
 
 /* ---------- chat rendering ---------- */
 const chatEl = $("#chat");
-function tagFor(text) {
-  if (/^🩺/.test(text)) return "WHAT I UNDERSTAND";
-  if (/^🔍/.test(text)) return "LET'S CLARIFY";
-  if (/^🚨/.test(text)) return "URGENCY";
-  if (/^👨‍⚕️/.test(text)) return "NEXT STEP";
-  return "";
-}
 function addMsg(role, text, opts = {}) {
   const div = document.createElement("div");
   div.className = "msg " + role + (opts.typing ? " typing" : "");
   if (opts.html) div.innerHTML = opts.html;
   else {
-    const tag = role === "bot" ? tagFor(text) : "";
-    let body = text.replace(/^(?:🩺\s*WHAT I UNDERSTAND\s*|🔍\s*LET'S CLARIFY\s*|🚨\s*URGENCY\s*|👨‍⚕️\s*NEXT STEP\s*|🩺\s*|🔍\s*|🚨\s*|👨‍⚕️\s*)/, "");
-    if (tag) {
-      div.textContent = "";
-      const s = document.createElement("span"); s.className = "msg-tag"; s.textContent = tag;
-      div.appendChild(s); div.appendChild(document.createTextNode(body));
-    } else {
-      div.textContent = body;
-    }
+    const body = text.replace(/^(?:🩺\s*WHAT I UNDERSTAND|🔍\s*LET'S CLARIFY|🚨\s*URGENCY|👨‍⚕️\s*NEXT STEP|🩺|🔍|🚨|👨‍⚕️)\s*/, "");
+    div.textContent = body.replace(/\n\n(?:🔍\s*LET'S CLARIFY|👨‍⚕️\s*NEXT STEP)\s*/g, "\n\n");
   }
   chatEl.appendChild(div);
   div.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -126,17 +111,25 @@ function addFollowups(list) {
   });
   chatEl.appendChild(row);
 }
+const STARTERS = ["My head hurts", "I have a fever", "My stomach is sore", "I’m coughing", "I feel dizzy"];
+const startersEl = $("#starters");
+STARTERS.forEach((s) => {
+  const b = document.createElement("button"); b.className = "followup"; b.textContent = s;
+  b.onclick = () => sendText(s);
+  startersEl.appendChild(b);
+});
 function renderHistory() {
   chatEl.innerHTML = "";
-  state.messages.forEach((m) => addMsg(m.role, m.text));
-  if (!state.started) greet();
+  const talked = state.messages.some((m) => m.role === "user");
+  if (!talked) state.messages = [];
+  startersEl.hidden = talked;
+  if (talked) state.messages.forEach((m) => addMsg(m.role, m.text)); else greet();
 }
 function greet() {
   state.started = true;
-  const g = "🩺 WHAT I UNDERSTAND\nI'm PixelProTech Health. Tell me how you feel — in your own words, by voice, writing, or photo. I'll organise it into a clear summary for a nurse or doctor, and help you find the right place for care.\n\nI don't diagnose and I don't prescribe. A healthcare professional makes the medical decision.\n\n🔍 LET'S CLARIFY\nWhat is troubling you most right now? When did it start?";
+  const g = "Hello. I’m sorry you’re not feeling well.\n\nTell me what’s wrong, in your own words. Take your time.";
   state.messages.push({ role: "bot", text: g }); save();
   addMsg("bot", g);
-  addFollowups(["It started today", "It started a few days ago", "It's been weeks", "I want to show a photo"]);
 }
 
 /* ---------- emergency ---------- */
@@ -153,6 +146,8 @@ function triggerEmergency(fromText) {
 async function sendText(text, photo) {
   text = (text || "").trim();
   if (!text && !photo) return;
+  startersEl.hidden = true;
+  chatEl.querySelectorAll(".followups").forEach((r) => r.remove());
   const display = photo ? (text || "📷 Photo I uploaded") : text;
   state.messages.push({ role: "user", text: display }); save();
   if (photo) {
@@ -229,11 +224,9 @@ function escapeHtml(s) { return String(s||"").replace(/&/g,"&amp;").replace(/</g
 
 /* offline / no-key fallback: safe clarifying intake, never a diagnosis */
 function fallbackReply(text) {
-  const t = text.toLowerCase();
-  if (/photo|rash|swell|skin|wound|bruis/.test(t))
-    return "🩺 WHAT I UNDERSTAND\nThank you for showing me. I can only describe what is visible — a photo alone cannot establish a diagnosis, and image quality limits what can be seen.\n\n🔍 LET'S CLARIFY\nWhen did this appear? Is it painful, itchy, or neither — and is it spreading? Have you had fever or a new medicine, soap or food recently?\n\n👨‍⚕️ NEXT STEP\nIf it is spreading fast, blistering, painful, or you feel unwell, go to a clinic in person today.";
-  const where = /head/.test(t) ? "head" : /back/.test(t) ? "back" : /stomach|abdomen|tummy/.test(t) ? "stomach area" : /chest/.test(t) ? "chest" : /leg|foot|ankle|knee/.test(t) ? "leg or foot" : /tooth|teeth/.test(t) ? "tooth or jaw" : /throat/.test(t) ? "throat" : "the area you described";
-  return `🩺 WHAT I UNDERSTAND\nYou said: “${text.slice(0, 160)}”. I've noted it in your words — I won't change your words to fit a guess.\n\n🔍 LET'S CLARIFY\nAbout the ${where}:\n• When did it start, and is it getting better or worse?\n• How bad is it, 0–10? (use the slider above)\n• Any fever, vomiting, or other symptoms with it?\n• What medicines have you taken for it, and do you have any allergies?\n\nAnswer any of these — or tap Talk and just speak. “Not sure” is a perfectly good answer; unknown stays unknown in your summary.`;
+  if (/photo|rash|swell|skin|wound|bruis/i.test(text))
+    return "Thank you for showing me. A photo can’t tell us the cause.\n\nWhen did you first see it, and is it sore or spreading?";
+  return "I’m sorry, that sounds hard. I’ve saved it in your own words.\n\nWhen did it start, and how bad is it now?";
 }
 function fallbackFollowups(text) {
   const t = text.toLowerCase();
@@ -255,20 +248,6 @@ function sendFromComposer(v) {
 function autoGrow() { const ta = $("#composerText"); ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 120) + "px"; }
 $("#composerText").addEventListener("input", autoGrow);
 
-/* chips + severity */
-const chipsBox = $("#symptomChips");
-QUICK_SYMPTOMS.forEach((s) => {
-  const c = document.createElement("button"); c.className = "chip"; c.textContent = s;
-  c.onclick = () => { $("#composerText").value = s + ": "; $("#composerText").focus(); autoGrow(); };
-  chipsBox.appendChild(c);
-});
-const sevLabels = ["0 · none", "1", "2", "3", "4", "5 · moderate", "6", "7", "8", "9", "10 · worst"];
-$("#severity").addEventListener("input", (e) => {
-  state.severity = +e.target.value; save();
-  $("#sevOut").textContent = sevLabels[state.severity];
-  if (state.severity >= 9) toast("Severity 9–10: please get medical help today — tell a clinic or call 112 if you feel unsafe.");
-});
-
 /* ---------- voice (Talk) ---------- */
 let recog = null, listening = false;
 function startVoice() {
@@ -284,15 +263,13 @@ function startVoice() {
     for (const r of e.results) txt += r[0].transcript;
     ta.value = base + txt; autoGrow();
   };
-  recog.onend = () => { listening = false; $("#micBtn").classList.remove("on"); $("#entryTalk").classList.remove("recording"); $("#micLabel").textContent = "Talk"; };
+  recog.onend = () => { listening = false; $("#micBtn").classList.remove("on"); $("#micLabel").textContent = "Talk"; };
   recog.onerror = () => toast("I couldn't hear that clearly. Please try again or type — check your microphone permission.");
   recog.start(); listening = true;
-  $("#micBtn").classList.add("on"); $("#entryTalk").classList.add("recording"); $("#micLabel").textContent = "Stop";
+  $("#micBtn").classList.add("on"); $("#micLabel").textContent = "Stop";
   toast("Listening… speak naturally, in your own words.");
 }
 $("#micBtn").addEventListener("click", startVoice);
-$("#entryTalk").addEventListener("click", () => { $("#composerText").focus(); startVoice(); });
-$("#entryWrite").addEventListener("click", () => { $("#composerText").focus(); toast("Type in ordinary words — spelling does not need to be perfect."); });
 
 /* ---------- photo (Show) ---------- */
 function clearPhoto() {
@@ -300,7 +277,6 @@ function clearPhoto() {
   $("#photoWrap").hidden = true; $("#photoPreview").src = "";
   $("#photoInput").value = "";
 }
-$("#entryShow").addEventListener("click", () => $("#photoInput").click());
 $("#photoInput").addEventListener("change", (e) => {
   const file = e.target.files[0]; if (!file) return;
   const reader = new FileReader();
@@ -527,7 +503,6 @@ $("#clearDataBtn").addEventListener("click", () => {
      { label: "Yes, clear it all", cls: "primary", fn: () => {
        state = { messages: [], severity: 0, safety: {}, emergency: false, location: null, started: false };
        localStorage.removeItem(KEY); clearPhoto();
-       $("#severity").value = 0; $("#sevOut").textContent = sevLabels[0];
        $("#emergencyBanner").hidden = true;
        $$("#safetyGrid input").forEach((c) => (c.checked = false)); updateSafetyNote();
        renderHistory(); toast("Cleared. Fresh start.");
@@ -535,8 +510,6 @@ $("#clearDataBtn").addEventListener("click", () => {
 });
 
 /* ---------- init ---------- */
-$("#severity").value = state.severity || 0;
-$("#sevOut").textContent = sevLabels[state.severity || 0];
 if (state.emergency) $("#emergencyBanner").hidden = false;
 renderHistory();
 
