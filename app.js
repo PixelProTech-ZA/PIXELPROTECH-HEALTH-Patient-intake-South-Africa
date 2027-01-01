@@ -2,14 +2,18 @@
    Principle: the patient tells their story, the AI organises it,
    a healthcare professional makes the medical decision. */
 "use strict";
+// Address of the Cloudflare Worker, needed when the page is served by GitHub Pages.
+// Leave empty when the Worker itself serves the page.
+const API_URL = "https://pixelprotech-health.lindokuhlerojasmabika.workers.dev";
+const API = location.hostname.endsWith("github.io") ? API_URL : "";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
 /* ---------- state (device only, never uploaded except the chat you send) ---------- */
-const KEY = "ppt-health-v1";
-let state = { messages: [], severity: 0, safety: {}, emergency: false, location: null, started: false };
-try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+// Nothing about the patient is kept: every open starts a clean chat.
+const fresh = () => ({ messages: [], severity: 0, safety: {}, emergency: false, location: null });
+let state = fresh();
+try { localStorage.removeItem("ppt-health-v1"); } catch {} // wipe what older versions stored
 let pendingPhoto = null; // {dataUrl, mime} — never persisted
 
 const RED_FLAGS = [
@@ -65,12 +69,12 @@ function privacySheet() {
   openSheet("🔒 Privacy, in plain language", `
     <p>Your health information is sensitive. Here is exactly how this app treats it:</p>
     <ul>
-      <li><strong>On this device:</strong> your conversation is stored only in this browser, on this phone/computer.</li>
+      <li><strong>On this device:</strong> your conversation is not saved. It clears when you close or reload the app.</li>
       <li><strong>Sent for answers:</strong> messages you send are processed by our server using Google Gemini to organise your intake. Do not type ID numbers or other secrets.</li>
       <li><strong>Photos:</strong> processed for this conversation only, <em>not stored by default</em>, never posted publicly.</li>
       <li><strong>Location:</strong> used only when you ask to find facilities. Exact GPS is not stored.</li>
       <li><strong>Never:</strong> no adverts from your symptoms, no selling health information, no training models on your medical records without separate lawful consent.</li>
-      <li><strong>You stay in control:</strong> Summary → “Clear my conversation &amp; photo” deletes everything on this device.</li>
+      <li><strong>You stay in control:</strong> Summary → “Clear my conversation &amp; photo” clears it straight away.</li>
     </ul>
     <p>For live clinical use, a POPIA-compliant data agreement with the AI provider and qualified clinical review are required before real patient information is sent. See README in the repo.</p>`,
     [{ label: "I understand", cls: "primary" }]);
@@ -82,13 +86,20 @@ function showScreen(name) {
   $$(".screen").forEach((s) => s.classList.toggle("active", s.id === "screen-" + name));
   $$(".navitem").forEach((n) => n.classList.toggle("active", n.dataset.screen === name));
   if (name === "summary") renderSummary();
-  window.scrollTo({ top: 0 });
+  $("#screens").scrollTop = 0;
 }
 $$(".navitem").forEach((n) => n.addEventListener("click", () => showScreen(n.dataset.screen)));
 if (location.hash === "#care") showScreen("care");
 
 /* ---------- chat rendering ---------- */
 const chatEl = $("#chat");
+const DEFAULT_NOTE = "I’m not a doctor. In an emergency call 112.";
+// Keeps the newest message above the typing box once the patient has said something.
+function scrollChat() {
+  const talking = state.messages.some((m) => m.role === "user");
+  $("#screen-home").classList.toggle("chatting", talking);
+  if (talking) chatEl.scrollTop = chatEl.scrollHeight;
+}
 function addMsg(role, text, opts = {}) {
   const div = document.createElement("div");
   div.className = "msg " + role + (opts.typing ? " typing" : "");
@@ -98,46 +109,31 @@ function addMsg(role, text, opts = {}) {
     div.textContent = body.replace(/\n\n(?:🔍\s*LET'S CLARIFY|👨‍⚕️\s*NEXT STEP)\s*/g, "\n\n");
   }
   chatEl.appendChild(div);
-  div.scrollIntoView({ behavior: "smooth", block: "end" });
+  scrollChat();
   return div;
 }
-function addFollowups(list) {
-  if (!list || !list.length) return;
-  const row = document.createElement("div"); row.className = "followups";
-  list.slice(0, 4).forEach((f) => {
-    const b = document.createElement("button"); b.className = "followup"; b.textContent = f;
-    b.onclick = () => sendText(f);
-    row.appendChild(b);
-  });
-  chatEl.appendChild(row);
-}
-const STARTERS = ["My head hurts", "I have a fever", "My stomach is sore", "I’m coughing", "I feel dizzy"];
-const startersEl = $("#starters");
-STARTERS.forEach((s) => {
-  const b = document.createElement("button"); b.className = "followup"; b.textContent = s;
-  b.onclick = () => sendText(s);
-  startersEl.appendChild(b);
-});
-function renderHistory() {
-  chatEl.innerHTML = "";
-  const talked = state.messages.some((m) => m.role === "user");
-  if (!talked) state.messages = [];
-  startersEl.hidden = talked;
-  if (talked) state.messages.forEach((m) => addMsg(m.role, m.text)); else greet();
-}
 function greet() {
-  state.started = true;
-  const g = "Hello. I’m sorry you’re not feeling well.\n\nTell me what’s wrong, in your own words. Take your time.";
-  state.messages.push({ role: "bot", text: g }); save();
+  chatEl.innerHTML = "";
+  $("#screen-home").classList.remove("chatting");
+  const g = "Welcome. I’m here to help you get your story ready for the nurse or doctor.\n\nWhat is bothering you today?";
+  state.messages.push({ role: "bot", text: g, basic: true });
   addMsg("bot", g);
+}
+function newVisit() {
+  state = fresh(); basicStep = 0; clearPhoto();
+  $("#composerText").value = ""; $("#composerNote").textContent = DEFAULT_NOTE;
+  $("#emergencyBanner").hidden = true;
+  $("#medResults").innerHTML = ""; $("#facilityList").innerHTML = "";
+  $$("#safetyGrid input").forEach((c) => (c.checked = false)); updateSafetyNote();
+  greet();
 }
 
 /* ---------- emergency ---------- */
 function triggerEmergency(fromText) {
-  state.emergency = true; save();
+  state.emergency = true;
   $("#emergencyBanner").hidden = false;
   const msg = "🚨 URGENCY\nWhat you described can be an emergency. Please stop this chat and get urgent medical help now — call 112 from a cellphone or 10177 for an ambulance, or go straight to the nearest emergency department.\n\nDo not wait to finish this questionnaire. If someone is with you, tell them now.";
-  state.messages.push({ role: "bot", text: msg }); save();
+  state.messages.push({ role: "bot", text: msg });
   addMsg("bot", msg);
   $("#emergencyBanner").scrollIntoView({ behavior: "smooth", block: "center" });
 }
@@ -146,10 +142,9 @@ function triggerEmergency(fromText) {
 async function sendText(text, photo) {
   text = (text || "").trim();
   if (!text && !photo) return;
-  startersEl.hidden = true;
-  chatEl.querySelectorAll(".followups").forEach((r) => r.remove());
+  const visit = state;
   const display = photo ? (text || "📷 Photo I uploaded") : text;
-  state.messages.push({ role: "user", text: display }); save();
+  state.messages.push({ role: "user", text: display });
   if (photo) {
     const u = document.createElement("div"); u.className = "msg user";
     u.innerHTML = `<img src="${photo.dataUrl}" alt="Uploaded symptom photo"><span>${escapeHtml(display)}</span>`;
@@ -161,17 +156,17 @@ async function sendText(text, photo) {
   $("#composerText").value = ""; autoGrow();
   const typing = addMsg("bot", "", { typing: true });
   // Backup questions are labelled, so they are never mistaken for the AI.
-  const basic = (reply, options) => {
+  const basic = () => {
     typing.remove();
-    state.messages.push({ role: "bot", text: reply, basic: true }); save();
+    const reply = nextBasicQuestion();
+    state.messages.push({ role: "bot", text: reply, basic: true });
     addMsg("bot", reply);
-    addFollowups(options);
-    $("#composerNote").textContent = "Basic mode: the AI is not answering right now. These are standard questions. Your answers are saved on this device.";
+    $("#composerNote").textContent = "The AI is offline. These are standard questions.";
   };
   let bubble = null, raw = "";
   const visible = () => raw.split("[[")[0].replace(/\[$/, "").trim();
   try {
-    const res = await fetch("/api/chat", {
+    const res = await fetch(API + "/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(30000),
       body: JSON.stringify({
@@ -187,54 +182,51 @@ async function sendText(text, photo) {
       if (data.emergency) { typing.remove(); triggerEmergency(text); return; }
       if (data.reply && !data.basic) { // server.js sends full AI replies this way
         typing.remove();
-        state.messages.push({ role: "bot", text: data.reply }); save();
+        state.messages.push({ role: "bot", text: data.reply });
         addMsg("bot", data.reply);
-        addFollowups(data.followups);
         return;
       }
-      basic(data.reply || fallbackReply(text), data.followups || fallbackFollowups(text));
+      basic();
       return;
     }
     const reader = res.body.getReader(), decoder = new TextDecoder();
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (state !== visit) return;
       raw += decoder.decode(value, { stream: true });
       if (raw.includes("[[EMERGENCY]]")) break;
       if (!visible()) continue;
       if (!bubble) { typing.remove(); bubble = addMsg("bot", " "); }
       bubble.textContent = visible();
-      bubble.scrollIntoView({ block: "end" });
+      scrollChat();
     }
     typing.remove();
     if (raw.includes("[[EMERGENCY]]")) { bubble?.remove(); triggerEmergency(text); return; }
     if (!visible()) throw new Error("empty");
-    state.messages.push({ role: "bot", text: visible() }); save();
-    addFollowups((raw.split("[[OPTIONS]]")[1] || "").split("|").map((o) => o.trim()).filter(Boolean));
-    $("#composerNote").textContent = "";
+    state.messages.push({ role: "bot", text: visible() });
+    $("#composerNote").textContent = DEFAULT_NOTE;
   } catch {
+    if (state !== visit) return;
     if (bubble && visible()) {
-      state.messages.push({ role: "bot", text: visible() }); save();
+      state.messages.push({ role: "bot", text: visible() });
       $("#composerNote").textContent = "The reply was cut off. Please send that again.";
-    } else basic(fallbackReply(text), fallbackFollowups(text));
+    } else basic();
   }
 }
 
 function escapeHtml(s) { return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 
-/* offline / no-key fallback: safe clarifying intake, never a diagnosis */
-function fallbackReply(text) {
-  if (/photo|rash|swell|skin|wound|bruis/i.test(text))
-    return "Thank you for showing me. A photo can’t tell us the cause.\n\nWhen did you first see it, and is it sore or spreading?";
-  return "I’m sorry, that sounds hard. I’ve saved it in your own words.\n\nWhen did it start, and how bad is it now?";
-}
-function fallbackFollowups(text) {
-  const t = text.toLowerCase();
-  if (/today|started/.test(t)) return ["It is getting worse", "It is getting better", "It comes and goes"];
-  if (/fever|hot/.test(t)) return ["I measured my temperature", "I feel weak too", "I have a cough too"];
-  if (/pain|hurt|ache/.test(t)) return ["Sharp pain", "Dull ache", "Burning feeling"];
-  return ["It started today", "A few days ago", "It comes and goes"];
-}
+/* backup when the AI cannot be reached: one question at a time, never repeated */
+const BASIC = [
+  "When did it start?",
+  "Where in your body do you feel it, and how bad is it from 0 to 10?",
+  "Is it getting better, worse, or staying the same? Anything else with it?",
+  "Are you taking any medicine, and do you have any allergies?",
+  "Thank you. Open Summary and show it to the nurse or doctor.",
+];
+let basicStep = 0;
+const nextBasicQuestion = () => BASIC[Math.min(basicStep++, BASIC.length - 1)];
 
 $("#sendBtn").addEventListener("click", () => { const v = $("#composerText").value; sendFromComposer(v); });
 $("#composerText").addEventListener("keydown", (e) => {
@@ -300,7 +292,7 @@ $("#photoInput").addEventListener("change", (e) => {
             const dataUrl = cv.toDataURL("image/jpeg", 0.82);
             pendingPhoto = { dataUrl, mime: "image/jpeg" };
             $("#photoPreview").src = dataUrl; $("#photoWrap").hidden = false;
-            $("#composerText").placeholder = "Add anything about the photo (when itstarted, pain, spreading…) then press send.";
+            $("#composerText").placeholder = "Add anything about the photo (when it started, pain, spreading…) then press send.";
             toast("Photo ready — not saved. Add a sentence, then send.");
           }},
         ]);
@@ -320,7 +312,7 @@ $("#gpsBtn").addEventListener("click", () => {
   st.textContent = "Asking for location permission… (used only to find nearby facilities)";
   navigator.geolocation.getCurrentPosition(
     (p) => {
-      state.location = { lat: p.coords.latitude, lon: p.coords.longitude, src: "gps" }; save();
+      state.location = { lat: p.coords.latitude, lon: p.coords.longitude, src: "gps" };
       st.textContent = "Location found. Now tap “Find facilities”. Exact coordinates are not stored with your summary.";
     },
     () => { st.textContent = "Location permission declined — no problem. Type your province, town or a nearby landmark instead."; $("#manualLoc").hidden = false; },
@@ -357,10 +349,10 @@ async function findFacilities() {
     }));
     return;
   }
-  state.location = { lat: coords.lat, lon: coords.lon, src: state.location?.src || "manual" }; save();
+  state.location = { lat: coords.lat, lon: coords.lon, src: state.location?.src || "manual" };
   st.textContent = "Found facilities near you — public facilities first. Phone to confirm before travelling.";
   try {
-    const r = await fetch(`/api/facilities?lat=${coords.lat}&lon=${coords.lon}&type=${type}`);
+    const r = await fetch(`${API}/api/facilities?lat=${coords.lat}&lon=${coords.lon}&type=${type}`);
     if (!r.ok) throw 0;
     const data = await r.json();
     (data.facilities || []).slice(0, 8).forEach((f) => list.appendChild(facilityCard(f)));
@@ -407,7 +399,7 @@ MED_CATS.forEach((c) => {
 $$("#safetyGrid input").forEach((cb) => {
   cb.checked = !!state.safety[cb.dataset.safety];
   cb.addEventListener("change", () => {
-    state.safety[cb.dataset.safety] = cb.checked; save(); updateSafetyNote();
+    state.safety[cb.dataset.safety] = cb.checked; updateSafetyNote();
   });
 });
 function updateSafetyNote() {
@@ -501,17 +493,14 @@ $("#clearDataBtn").addEventListener("click", () => {
   openSheet("Clear everything on this device?", "<p>This deletes your conversation, severity, safety answers and location from this browser. Photos were never stored. This cannot be undone.</p>",
     [{ label: "Keep my data", cls: "ghost" },
      { label: "Yes, clear it all", cls: "primary", fn: () => {
-       state = { messages: [], severity: 0, safety: {}, emergency: false, location: null, started: false };
-       localStorage.removeItem(KEY); clearPhoto();
-       $("#emergencyBanner").hidden = true;
-       $$("#safetyGrid input").forEach((c) => (c.checked = false)); updateSafetyNote();
-       renderHistory(); toast("Cleared. Fresh start.");
+       newVisit(); toast("Cleared. Fresh start.");
      }}]);
 });
 
 /* ---------- init ---------- */
-if (state.emergency) $("#emergencyBanner").hidden = false;
-renderHistory();
+greet();
+// Coming back through the browser's back/forward cache also starts clean.
+addEventListener("pageshow", (e) => { if (e.persisted) newVisit(); });
 
 /* ---------- PWA ---------- */
 let deferredPrompt = null;

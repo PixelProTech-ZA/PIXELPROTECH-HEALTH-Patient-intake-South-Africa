@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07070A">
+<meta name="theme-color" content="#EAF3F2">
 <meta name="description" content="PixelProTech Health — patient understanding, clinical intake, healthcare navigation & medicine discovery. No shame. No judgement. Just help.">
 <title>PixelProTech Health</title>
 <link rel="icon" href="icon-192.png">
@@ -11,9 +11,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -48,9 +48,12 @@
   <main id="screens">
     <!-- ============ CHAT / INTAKE ============ -->
     <section class="screen active" id="screen-home">
+      <div class="welcome" aria-hidden="true">
+        <p class="welcome-title">Your private consultation</p>
+        <svg class="pulse-line" viewBox="0 0 320 40"><path d="M0 20H110l10-6 8 6h10l8-17 10 32 8-15h14l9-7 10 7H320"/></svg>
+      </div>
       <div class="chat" id="chat" aria-live="polite"></div>
       <div class="dock">
-      <div class="starters" id="starters"></div>
       <div class="photo-preview-wrap" id="photoWrap" hidden>
         <img id="photoPreview" alt="Your uploaded photo preview">
         <div>
@@ -163,7 +166,7 @@
       </div>
       <div class="card">
         <strong>Your data on this device</strong>
-        <p class="card-note">This conversation is kept in this browser on this device only. No account, no ads, no selling health information. Photos are not saved by default.</p>
+        <p class="card-note">This conversation is not saved. It clears when you close or reload the app, so copy or download your summary first. No account, no ads, no selling health information. Photos are not saved by default.</p>
         <button class="btn danger-ghost" id="clearDataBtn">Clear my conversation &amp; photo</button>
       </div>
     </section>

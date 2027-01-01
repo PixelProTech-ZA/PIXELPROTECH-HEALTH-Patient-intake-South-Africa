@@ -20,14 +20,13 @@ Rules (non-negotiable):
 - Special caution: children, infants, pregnancy, older adults, disability, immunocompromised, multimorbidity, polypharmacy.
 HOW TO TALK (very important):
 - Talk like a calm, attentive person, not a form. First answer what the patient just said or asked, in one or two sentences that show you understood the specific detail.
-- Then ask at most 2 questions, chosen by what matters most for THIS complaint. Never ask for something already answered anywhere in the conversation.
+- Then ask one question, at most two, chosen by what matters most for THIS complaint. Never ask for something already answered anywhere in the conversation.
 - Under 90 words. No headings, no lists, no repeated disclaimers. Simple English, or the patient's language.
 - When you have the main facts (what, where, since when, how bad, medicines, allergies), stop asking. Say so, give the next step, and suggest they open the summary.
 
 OUTPUT FORMAT:
 - If an emergency sign may be present, output only [[EMERGENCY]] and nothing else.
-- Otherwise write your reply, then on a new last line: [[OPTIONS]] answer one | answer two | answer three
-  (short answers the PATIENT could tap, matching your questions).`;
+- Otherwise write only your reply. Ask your questions inside it, in the conversation. Never list suggested answers.`;
 
 const MODEL = "gemini-3.5-flash-lite";
 
@@ -105,8 +104,8 @@ function fallbackReply(lastUserText = "") {
     emergency: false,
     reply: photo
       ? "🩺 WHAT I UNDERSTAND\nThank you for showing me. I can only describe what is visible — a photo alone cannot establish a diagnosis, and image quality limits what can be seen.\n\n🔍 LET'S CLARIFY\nWhen did this appear? Is it painful, itchy, or neither — and is it spreading? Have you had fever or a new medicine, soap or food recently?\n\n👨‍⚕️ NEXT STEP\nIf it is spreading fast, blistering, painful, or you feel unwell, go to a clinic in person today."
-      : `🩺 WHAT I UNDERSTAND\nI've noted your words about the ${where} exactly as you said them.\n\n🔍 LET'S CLARIFY\n• When did it start, and is it getting better or worse?\n• How bad is it, 0–10? (use the slider above)\n• Any fever, vomiting, or other symptoms with it?\n• What medicines have you taken for it, and do you have any allergies?\n\nAnswer any of these — “not sure” is fine; unknown stays unknown in your summary.\n\n👨‍⚕️ NEXT STEP\nI'll prepare a clean summary you can take to a nurse or doctor, and help you find the right clinic or pharmacy.`,
-    followups: photo ? ["It appeared today", "It is spreading", "It is painful"] : ["It started today", "A few days ago", "It comes and goes"],
+      : `🩺 WHAT I UNDERSTAND\nI've noted your words about the ${where} exactly as you said them.\n\n🔍 LET'S CLARIFY\n• When did it start, and is it getting better or worse?\n• How bad is it, 0–10?\n• Any fever, vomiting, or other symptoms with it?\n• What medicines have you taken for it, and do you have any allergies?\n\nAnswer any of these — “not sure” is fine; unknown stays unknown in your summary.\n\n👨‍⚕️ NEXT STEP\nI'll prepare a clean summary you can take to a nurse or doctor, and help you find the right clinic or pharmacy.`,
+    followups: [],
   };
 }
 
@@ -150,8 +149,27 @@ async function facilities(env, url) {
   }
 }
 
+// The GitHub Pages copy of the app calls this Worker from another origin.
+const ORIGINS = ["https://pixelprotech-za.github.io"];
+
 export default {
   async fetch(request, env) {
+    const origin = request.headers.get("Origin");
+    const allowed = ORIGINS.includes(origin);
+    if (request.method === "OPTIONS" && allowed)
+      return new Response(null, { status: 204, headers: {
+        "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST",
+        "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", Vary: "Origin" } });
+    const res = await handle(request, env);
+    if (!allowed) return res;
+    const out = new Response(res.body, res);
+    out.headers.set("Access-Control-Allow-Origin", origin);
+    out.headers.append("Vary", "Origin");
+    return out;
+  },
+};
+
+async function handle(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") return json({ ok: true, ai: env.GEMINI_API_KEY ? "configured" : "not configured (offline intake fallback active)", model: env.GEMINI_MODEL || MODEL });
     if (url.pathname === "/api/chat" && request.method === "POST") {
@@ -169,5 +187,4 @@ export default {
     // Static PWA assets (declare assets.directory="." in wrangler.jsonc)
     if (env.ASSETS) return env.ASSETS.fetch(request);
     return new Response("PixelProTech Health API. POST /api/chat · GET /api/facilities · GET /api/health", { status: 200 });
-  },
-};
+}

@@ -318,3 +318,63 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .tools .sendbtn{margin-left:auto;flex-shrink:0}
 #screen-home .chat>*{scroll-margin-bottom:300px}
 #screen-home .followups{display:flex;flex-wrap:wrap;gap:8px}
+
+/* ---------- luxury hospital glass ---------- */
+:root{color-scheme:light;
+  --bg:#EAF3F2;--ink:#10302F;--muted:#4F6B6A;--faint:#63807F;
+  --surface:rgba(255,255,255,.58);--surface2:rgba(255,255,255,.72);--surface3:#fff;
+  --teal:#00695C;--teal-dim:rgba(0,150,125,.13);--violet:#5B3FA8;--violet-soft:#5B3FA8;
+  --gold:#B08D46;--amber:#8A5A00;--line:rgba(16,80,76,.16);--danger:#B3172B;
+  --glass:linear-gradient(145deg,rgba(255,255,255,.78),rgba(255,255,255,.42));
+  --shadow:0 20px 50px rgba(22,79,76,.14);
+  font-family:"Manrope",system-ui,sans-serif}
+body{background:linear-gradient(160deg,#F8FBFA,#E4F0EF 55%,#F3EEE3) fixed;color:var(--ink)}
+.glow{opacity:.55}.g1{background:#9FE0D4}.g2{background:#EAD7A8}
+.phone{background:transparent}
+.brandtext strong,.sheet h3,.facility h3,.med-item h3{font-family:"Manrope",system-ui,sans-serif}
+.screen-title,.director-card h3,.welcome-title{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700}
+.screen-title{font-size:30px}
+.appbar,.bottomnav,.card,.facility,.med-item,.medcat,.sheet,#screen-home .composer,.photo-preview-wrap{
+  background:var(--glass);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
+  border:1px solid rgba(255,255,255,.9);box-shadow:var(--shadow)}
+.appbar{border-bottom:1px solid rgba(176,141,70,.45);box-shadow:none}
+.brandmark{border-color:var(--gold)}
+.welcome{text-align:center;padding:6px 0 14px}
+.welcome-title{font-size:28px}
+.pulse-line{width:min(100%,320px);height:34px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linejoin:round}
+.pulse-line path{stroke-dasharray:480;animation:trace 2.4s ease-out both}
+@keyframes trace{from{stroke-dashoffset:480}to{stroke-dashoffset:0}}
+#screen-home .msg.bot{background:var(--glass);border:1px solid #fff;border-left:3px solid var(--gold);border-radius:18px;padding:14px 18px;max-width:90%;box-shadow:0 10px 30px rgba(22,79,76,.1)}
+.msg.user{background:linear-gradient(135deg,#0B5D55,#0F766E);color:#fff}
+#screen-home .composer{border-radius:26px}
+.composer textarea::placeholder{color:var(--faint)}
+.tool,.btn.ghost{background:rgba(255,255,255,.7)}
+.tool.on{color:#fff}
+.sendbtn,.btn.primary{background:linear-gradient(135deg,#0B5D55,#12907F)}
+.btn.teal{color:#fff;box-shadow:none}
+.navitem.active{background:var(--teal-dim)}
+.sheet{background:rgba(250,253,252,.95)}
+.sheet-backdrop{background:rgba(16,48,47,.35)}
+.safety-card{background:linear-gradient(145deg,#FFF8E8,rgba(255,255,255,.6));border-color:#E9D7A8}
+.fac-type.hospital{background:#ECE6FA;color:#43298A}
+.med-warn{background:#FDECEE;border-color:#F1B8C0;color:#7A1023}
+.emergency{background:linear-gradient(135deg,#B3172B,#7E0F20);color:#fff}
+.emergency p{color:#fff}
+.emg-btn{background:#fff;color:#8C0F22}
+.emg-btn.outline{background:transparent;color:#fff;border-color:#fff}
+.btn.danger-ghost{color:var(--danger);border-color:#E0A0A9}
+.principle{background:var(--glass);border-color:var(--gold)}
+@media(min-width:960px){.bottomnav{border-width:0 1px 0 0;box-shadow:none}}
+#screen-home.active{align-items:stretch;gap:0}
+
+/* the page stays still; only the conversation scrolls, so the typing box never covers a reply */
+.phone{height:100dvh;min-height:0;overflow:hidden}
+main{min-height:0;overflow-y:auto;padding-bottom:84px}
+#screen-home.active{height:100%;min-height:0}
+#screen-home .chat{flex:1;min-height:0;overflow-y:auto;margin-bottom:10px}
+#screen-home .chat>*{flex-shrink:0;scroll-margin:0}
+.dock{position:static;flex-shrink:0}
+.composer-note{margin:8px 0 0}
+#screen-home.chatting .welcome{display:none}
+@media(min-width:560px) and (max-width:959px){.phone{height:calc(100dvh - 56px);min-height:0}}
+@media(min-width:960px){.phone{height:100dvh;min-height:0;overflow:hidden}main{overflow-y:auto;padding-bottom:18px}}
