@@ -11,7 +11,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 /* ---------- state (device only, never uploaded except the chat you send) ---------- */
 // Nothing about the patient is kept: every open starts a clean chat.
-const fresh = () => ({ messages: [], severity: 0, safety: {}, emergency: false, location: null });
+const fresh = () => ({ messages: [], severity: 0, safety: {}, emergency: false, location: null, shown: {}, searched: false });
 let state = fresh();
 try { localStorage.removeItem("ppt-health-v1"); } catch {} // wipe what older versions stored
 let pendingPhoto = null; // {dataUrl, mime} — never persisted
@@ -72,7 +72,7 @@ function privacySheet() {
       <li><strong>On this device:</strong> your conversation is not saved. It clears when you close or reload the app.</li>
       <li><strong>Sent for answers:</strong> messages you send are processed by our server using Google Gemini to organise your intake. Do not type ID numbers or other secrets.</li>
       <li><strong>Photos:</strong> processed for this conversation only, <em>not stored by default</em>, never posted publicly.</li>
-      <li><strong>Location:</strong> used only when you ask to find facilities. Exact GPS is not stored.</li>
+      <li><strong>Location:</strong> asked when the app opens, if you allow it. Used to find nearby pharmacies and clinics through our server and OpenStreetMap. Not saved.</li>
       <li><strong>Never:</strong> no adverts from your symptoms, no selling health information, no training models on your medical records without separate lawful consent.</li>
       <li><strong>You stay in control:</strong> Summary → “Clear my conversation &amp; photo” clears it straight away.</li>
     </ul>
@@ -115,7 +115,7 @@ function addMsg(role, text, opts = {}) {
 function greet() {
   chatEl.innerHTML = "";
   $("#screen-home").classList.remove("chatting");
-  const g = "Welcome. I’m here to help you get your story ready for the nurse or doctor.\n\nWhat is bothering you today?";
+  const g = "Welcome 🙂 I’m the PixelProTech Health AI assistant. I’ll help you get your story ready for the nurse or doctor.\n\nWhat is bothering you today?";
   state.messages.push({ role: "bot", text: g, basic: true });
   addMsg("bot", g);
 }
@@ -126,6 +126,62 @@ function newVisit() {
   $("#medResults").innerHTML = ""; $("#facilityList").innerHTML = "";
   $$("#safetyGrid input").forEach((c) => (c.checked = false)); updateSafetyNote();
   greet();
+  askLocation();
+}
+
+/* ---------- location, reading links and places inside the chat ---------- */
+// Only pages that were checked to exist. The AI picks a topic, never an address.
+const READING = {
+  diarrhoea: ["Diarrhoea and vomiting", "https://www.nhs.uk/symptoms/diarrhoea-and-vomiting/"],
+  stomach: ["Stomach ache", "https://www.nhs.uk/symptoms/stomach-ache/"],
+  nausea: ["Feeling sick", "https://www.nhs.uk/symptoms/feeling-sick-nausea/"],
+  headache: ["Headaches", "https://www.nhs.uk/symptoms/headaches/"],
+  back: ["Back pain", "https://www.nhs.uk/conditions/back-pain/"],
+  dizziness: ["Dizziness", "https://www.nhs.uk/symptoms/dizziness"],
+  "sore throat": ["Sore throat", "https://www.nhs.uk/conditions/sore-throat/"],
+  cold: ["Common cold", "https://www.nhs.uk/conditions/common-cold/"],
+  flu: ["Flu", "https://www.nhs.uk/conditions/flu/"],
+};
+function askLocation() {
+  const visit = state;
+  return new Promise((done) => {
+    if (visit.location || !navigator.geolocation) return done();
+    navigator.geolocation.getCurrentPosition(
+      (p) => { visit.location = { lat: p.coords.latitude, lon: p.coords.longitude, src: "gps" }; done(); },
+      () => done(), { timeout: 10000, maximumAge: 300000 });
+  });
+}
+function showReading(key) {
+  const page = READING[key];
+  if (!page || state.shown[key]) return;
+  state.shown[key] = true;
+  addMsg("bot", "", { html: `📖 Read more and look after yourself:<br><a href="${page[1]}" target="_blank" rel="noopener">${page[0]} (NHS) ↗</a><br><small>UK health service. In South Africa, call 112 in an emergency.</small>` });
+}
+async function showPlaces(type) {
+  if (state.shown[type]) return;
+  state.shown[type] = true;
+  const visit = state;
+  const what = type === "pharmacy" ? "pharmacies" : "clinics";
+  await askLocation();
+  let found = [];
+  if (visit.location) {
+    try {
+      const r = await fetch(`${API}/api/facilities?lat=${visit.location.lat}&lon=${visit.location.lon}&type=${type}`, { signal: AbortSignal.timeout(20000) });
+      found = (await r.json()).facilities || [];
+    } catch {}
+  }
+  if (state !== visit) return;
+  state.searched = true;
+  const search = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((type === "pharmacy" ? "pharmacy" : "clinic") + " near me");
+  addMsg("bot", "", { html: `📍 ${found.length ? "Nearest " + what + " to you. Phone first." : "Find " + what + " near you:"}<br><a href="${search}" target="_blank" rel="noopener">Open ${what} on the map ↗</a>` });
+  found.slice(0, 3).forEach((f) => chatEl.appendChild(facilityCard(f)));
+  scrollChat();
+}
+async function showExtras(raw) {
+  const topic = raw.match(/\[\[TOPIC:\s*([a-z ]+?)\s*\]\]/i);
+  if (topic) showReading(topic[1].toLowerCase());
+  if (raw.includes("[[CLINIC]]")) await showPlaces("clinic");
+  else if (raw.includes("[[PHARMACY]]")) await showPlaces("pharmacy");
 }
 
 /* ---------- emergency ---------- */
@@ -206,6 +262,7 @@ async function sendText(text, photo) {
     if (!visible()) throw new Error("empty");
     state.messages.push({ role: "bot", text: visible() });
     $("#composerNote").textContent = DEFAULT_NOTE;
+    showExtras(raw);
   } catch {
     if (state !== visit) return;
     if (bubble && visible()) {
@@ -454,7 +511,7 @@ function buildHandover() {
     ["Current medicines", meds.length ? meds.join(", ") : pick(/taking|medicine|tablet|pump|inhaler/i)],
     ["Allergies", allergyHit],
     ["Warning signs", state.emergency ? "URGENT symptoms reported — emergency guidance given (112 / 10177)" : (isEmergencyText(all) ? "Possible urgent symptoms in description" : null)],
-    ["Care navigation", state.location ? `Location-assisted facility search used (${state.location.src})` : null],
+    ["Care navigation", state.searched ? "Location-assisted search for nearby places used" : null],
     ["Unknown information", "FEVER STATUS, DURATION, MEDICATIONS, ALLERGIES etc. remain NOT ESTABLISHED unless stated above. Unanswered ≠ absent."],
   ];
   return rows;
@@ -499,6 +556,7 @@ $("#clearDataBtn").addEventListener("click", () => {
 
 /* ---------- init ---------- */
 greet();
+askLocation();
 // Coming back through the browser's back/forward cache also starts clean.
 addEventListener("pageshow", (e) => { if (e.persisted) newVisit(); });
 

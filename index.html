@@ -89,7 +89,7 @@
 
     <!-- ============ CARE NAVIGATION ============ -->
     <section class="screen" id="screen-care">
-      <h2 class="screen-title">Where to get help <span>Public healthcare first</span></h2>
+      <h2 class="screen-title">Where to get help <span>Minor problem? Pharmacy first. Warning signs? Clinic or hospital.</span></h2>
       <div class="card">
         <p class="card-note">Location is used only to find nearby appropriate facilities. You can type it instead of sharing GPS — nothing is forced, and exact coordinates are not stored.</p>
         <div class="loc-actions">
@@ -105,10 +105,10 @@
         <p class="loc-status" id="locStatus" role="status"></p>
         <div class="formrow">
           <select id="facilityType">
+            <option value="pharmacy">Pharmacy</option>
             <option value="clinic">Public clinic / CHC</option>
             <option value="hospital">District / regional hospital</option>
             <option value="hospital">Provincial referral hospital</option>
-            <option value="pharmacy">Pharmacy</option>
             <option value="hospital">Children's hospital</option>
           </select>
           <button class="btn teal" id="findCareBtn">Find facilities</button>
@@ -181,6 +181,11 @@
       </div>
       <div class="card principle">
         <p>THE PATIENT TELLS THEIR STORY.<br>THE AI ORGANISES THE INFORMATION.<br><strong>THE HEALTHCARE PROFESSIONAL MAKES THE MEDICAL DECISION.</strong></p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">NURSE ADMINISTRATOR</p>
+        <h3>Mrs Nobuhle Mabika</h3>
+        <p class="card-note">The chat is answered by an AI assistant, not by Mrs Mabika.</p>
       </div>
       <div class="card director-card">
         <img src="director.webp" alt="Lindokuhle Rojas Mabika, Director of PixelProTech Solutions">

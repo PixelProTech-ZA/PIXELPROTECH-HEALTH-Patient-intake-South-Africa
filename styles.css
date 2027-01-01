@@ -378,3 +378,6 @@ main{min-height:0;overflow-y:auto;padding-bottom:84px}
 #screen-home.chatting .welcome{display:none}
 @media(min-width:560px) and (max-width:959px){.phone{height:calc(100dvh - 56px);min-height:0}}
 @media(min-width:960px){.phone{height:100dvh;min-height:0;overflow:hidden}main{overflow-y:auto;padding-bottom:18px}}
+#screen-home .chat a{color:var(--teal);font-weight:700}
+#screen-home .chat .facility{margin:0;max-width:90%}
+#screen-home .chat .fac-actions a{color:var(--ink)}
