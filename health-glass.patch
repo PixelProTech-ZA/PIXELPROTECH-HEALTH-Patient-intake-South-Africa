@@ -1,0 +1,508 @@
+diff --git a/app.js b/app.js
+index f2709d3..9dceb5d 100644
+--- a/app.js
++++ b/app.js
+@@ -2,14 +2,18 @@
+    Principle: the patient tells their story, the AI organises it,
+    a healthcare professional makes the medical decision. */
+ "use strict";
++// Address of the Cloudflare Worker, needed when the page is served by GitHub Pages.
++// Leave empty when the Worker itself serves the page.
++const API_URL = "";
++const API = location.hostname.endsWith("github.io") ? API_URL : "";
+ const $ = (s) => document.querySelector(s);
+ const $$ = (s) => [...document.querySelectorAll(s)];
+ 
+ /* ---------- state (device only, never uploaded except the chat you send) ---------- */
+-const KEY = "ppt-health-v1";
+-let state = { messages: [], severity: 0, safety: {}, emergency: false, location: null, started: false };
+-try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch {}
+-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
++// Nothing about the patient is kept: every open starts a clean chat.
++const fresh = () => ({ messages: [], severity: 0, safety: {}, emergency: false, location: null });
++let state = fresh();
++try { localStorage.removeItem("ppt-health-v1"); } catch {} // wipe what older versions stored
+ let pendingPhoto = null; // {dataUrl, mime} — never persisted
+ 
+ const RED_FLAGS = [
+@@ -65,12 +69,12 @@ function privacySheet() {
+   openSheet("🔒 Privacy, in plain language", `
+     <p>Your health information is sensitive. Here is exactly how this app treats it:</p>
+     <ul>
+-      <li><strong>On this device:</strong> your conversation is stored only in this browser, on this phone/computer.</li>
++      <li><strong>On this device:</strong> your conversation is not saved. It clears when you close or reload the app.</li>
+       <li><strong>Sent for answers:</strong> messages you send are processed by our server using Google Gemini to organise your intake. Do not type ID numbers or other secrets.</li>
+       <li><strong>Photos:</strong> processed for this conversation only, <em>not stored by default</em>, never posted publicly.</li>
+       <li><strong>Location:</strong> used only when you ask to find facilities. Exact GPS is not stored.</li>
+       <li><strong>Never:</strong> no adverts from your symptoms, no selling health information, no training models on your medical records without separate lawful consent.</li>
+-      <li><strong>You stay in control:</strong> Summary → “Clear my conversation &amp; photo” deletes everything on this device.</li>
++      <li><strong>You stay in control:</strong> Summary → “Clear my conversation &amp; photo” clears it straight away.</li>
+     </ul>
+     <p>For live clinical use, a POPIA-compliant data agreement with the AI provider and qualified clinical review are required before real patient information is sent. See README in the repo.</p>`,
+     [{ label: "I understand", cls: "primary" }]);
+@@ -82,13 +86,20 @@ function showScreen(name) {
+   $$(".screen").forEach((s) => s.classList.toggle("active", s.id === "screen-" + name));
+   $$(".navitem").forEach((n) => n.classList.toggle("active", n.dataset.screen === name));
+   if (name === "summary") renderSummary();
+-  window.scrollTo({ top: 0 });
++  $("#screens").scrollTop = 0;
+ }
+ $$(".navitem").forEach((n) => n.addEventListener("click", () => showScreen(n.dataset.screen)));
+ if (location.hash === "#care") showScreen("care");
+ 
+ /* ---------- chat rendering ---------- */
+ const chatEl = $("#chat");
++const DEFAULT_NOTE = "I’m not a doctor. In an emergency call 112.";
++// Keeps the newest message above the typing box once the patient has said something.
++function scrollChat() {
++  const talking = state.messages.some((m) => m.role === "user");
++  $("#screen-home").classList.toggle("chatting", talking);
++  if (talking) chatEl.scrollTop = chatEl.scrollHeight;
++}
+ function addMsg(role, text, opts = {}) {
+   const div = document.createElement("div");
+   div.className = "msg " + role + (opts.typing ? " typing" : "");
+@@ -98,46 +109,31 @@ function addMsg(role, text, opts = {}) {
+     div.textContent = body.replace(/\n\n(?:🔍\s*LET'S CLARIFY|👨‍⚕️\s*NEXT STEP)\s*/g, "\n\n");
+   }
+   chatEl.appendChild(div);
+-  div.scrollIntoView({ behavior: "smooth", block: "end" });
++  scrollChat();
+   return div;
+ }
+-function addFollowups(list) {
+-  if (!list || !list.length) return;
+-  const row = document.createElement("div"); row.className = "followups";
+-  list.slice(0, 4).forEach((f) => {
+-    const b = document.createElement("button"); b.className = "followup"; b.textContent = f;
+-    b.onclick = () => sendText(f);
+-    row.appendChild(b);
+-  });
+-  chatEl.appendChild(row);
+-}
+-const STARTERS = ["My head hurts", "I have a fever", "My stomach is sore", "I’m coughing", "I feel dizzy"];
+-const startersEl = $("#starters");
+-STARTERS.forEach((s) => {
+-  const b = document.createElement("button"); b.className = "followup"; b.textContent = s;
+-  b.onclick = () => sendText(s);
+-  startersEl.appendChild(b);
+-});
+-function renderHistory() {
+-  chatEl.innerHTML = "";
+-  const talked = state.messages.some((m) => m.role === "user");
+-  if (!talked) state.messages = [];
+-  startersEl.hidden = talked;
+-  if (talked) state.messages.forEach((m) => addMsg(m.role, m.text)); else greet();
+-}
+ function greet() {
+-  state.started = true;
+-  const g = "Hello. I’m sorry you’re not feeling well.\n\nTell me what’s wrong, in your own words. Take your time.";
+-  state.messages.push({ role: "bot", text: g }); save();
++  chatEl.innerHTML = "";
++  $("#screen-home").classList.remove("chatting");
++  const g = "Welcome. I’m here to help you get your story ready for the nurse or doctor.\n\nWhat is bothering you today?";
++  state.messages.push({ role: "bot", text: g, basic: true });
+   addMsg("bot", g);
+ }
++function newVisit() {
++  state = fresh(); basicStep = 0; clearPhoto();
++  $("#composerText").value = ""; $("#composerNote").textContent = DEFAULT_NOTE;
++  $("#emergencyBanner").hidden = true;
++  $("#medResults").innerHTML = ""; $("#facilityList").innerHTML = "";
++  $$("#safetyGrid input").forEach((c) => (c.checked = false)); updateSafetyNote();
++  greet();
++}
+ 
+ /* ---------- emergency ---------- */
+ function triggerEmergency(fromText) {
+-  state.emergency = true; save();
++  state.emergency = true;
+   $("#emergencyBanner").hidden = false;
+   const msg = "🚨 URGENCY\nWhat you described can be an emergency. Please stop this chat and get urgent medical help now — call 112 from a cellphone or 10177 for an ambulance, or go straight to the nearest emergency department.\n\nDo not wait to finish this questionnaire. If someone is with you, tell them now.";
+-  state.messages.push({ role: "bot", text: msg }); save();
++  state.messages.push({ role: "bot", text: msg });
+   addMsg("bot", msg);
+   $("#emergencyBanner").scrollIntoView({ behavior: "smooth", block: "center" });
+ }
+@@ -146,10 +142,9 @@ function triggerEmergency(fromText) {
+ async function sendText(text, photo) {
+   text = (text || "").trim();
+   if (!text && !photo) return;
+-  startersEl.hidden = true;
+-  chatEl.querySelectorAll(".followups").forEach((r) => r.remove());
++  const visit = state;
+   const display = photo ? (text || "📷 Photo I uploaded") : text;
+-  state.messages.push({ role: "user", text: display }); save();
++  state.messages.push({ role: "user", text: display });
+   if (photo) {
+     const u = document.createElement("div"); u.className = "msg user";
+     u.innerHTML = `<img src="${photo.dataUrl}" alt="Uploaded symptom photo"><span>${escapeHtml(display)}</span>`;
+@@ -161,17 +156,17 @@ async function sendText(text, photo) {
+   $("#composerText").value = ""; autoGrow();
+   const typing = addMsg("bot", "", { typing: true });
+   // Backup questions are labelled, so they are never mistaken for the AI.
+-  const basic = (reply, options) => {
++  const basic = () => {
+     typing.remove();
+-    state.messages.push({ role: "bot", text: reply, basic: true }); save();
++    const reply = nextBasicQuestion();
++    state.messages.push({ role: "bot", text: reply, basic: true });
+     addMsg("bot", reply);
+-    addFollowups(options);
+-    $("#composerNote").textContent = "Basic mode: the AI is not answering right now. These are standard questions. Your answers are saved on this device.";
++    $("#composerNote").textContent = "The AI is offline. These are standard questions.";
+   };
+   let bubble = null, raw = "";
+   const visible = () => raw.split("[[")[0].replace(/\[$/, "").trim();
+   try {
+-    const res = await fetch("/api/chat", {
++    const res = await fetch(API + "/api/chat", {
+       method: "POST", headers: { "Content-Type": "application/json" },
+       signal: AbortSignal.timeout(30000),
+       body: JSON.stringify({
+@@ -187,54 +182,51 @@ async function sendText(text, photo) {
+       if (data.emergency) { typing.remove(); triggerEmergency(text); return; }
+       if (data.reply && !data.basic) { // server.js sends full AI replies this way
+         typing.remove();
+-        state.messages.push({ role: "bot", text: data.reply }); save();
++        state.messages.push({ role: "bot", text: data.reply });
+         addMsg("bot", data.reply);
+-        addFollowups(data.followups);
+         return;
+       }
+-      basic(data.reply || fallbackReply(text), data.followups || fallbackFollowups(text));
++      basic();
+       return;
+     }
+     const reader = res.body.getReader(), decoder = new TextDecoder();
+     for (;;) {
+       const { value, done } = await reader.read();
+       if (done) break;
++      if (state !== visit) return;
+       raw += decoder.decode(value, { stream: true });
+       if (raw.includes("[[EMERGENCY]]")) break;
+       if (!visible()) continue;
+       if (!bubble) { typing.remove(); bubble = addMsg("bot", " "); }
+       bubble.textContent = visible();
+-      bubble.scrollIntoView({ block: "end" });
++      scrollChat();
+     }
+     typing.remove();
+     if (raw.includes("[[EMERGENCY]]")) { bubble?.remove(); triggerEmergency(text); return; }
+     if (!visible()) throw new Error("empty");
+-    state.messages.push({ role: "bot", text: visible() }); save();
+-    addFollowups((raw.split("[[OPTIONS]]")[1] || "").split("|").map((o) => o.trim()).filter(Boolean));
+-    $("#composerNote").textContent = "";
++    state.messages.push({ role: "bot", text: visible() });
++    $("#composerNote").textContent = DEFAULT_NOTE;
+   } catch {
++    if (state !== visit) return;
+     if (bubble && visible()) {
+-      state.messages.push({ role: "bot", text: visible() }); save();
++      state.messages.push({ role: "bot", text: visible() });
+       $("#composerNote").textContent = "The reply was cut off. Please send that again.";
+-    } else basic(fallbackReply(text), fallbackFollowups(text));
++    } else basic();
+   }
+ }
+ 
+ function escapeHtml(s) { return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+ 
+-/* offline / no-key fallback: safe clarifying intake, never a diagnosis */
+-function fallbackReply(text) {
+-  if (/photo|rash|swell|skin|wound|bruis/i.test(text))
+-    return "Thank you for showing me. A photo can’t tell us the cause.\n\nWhen did you first see it, and is it sore or spreading?";
+-  return "I’m sorry, that sounds hard. I’ve saved it in your own words.\n\nWhen did it start, and how bad is it now?";
+-}
+-function fallbackFollowups(text) {
+-  const t = text.toLowerCase();
+-  if (/today|started/.test(t)) return ["It is getting worse", "It is getting better", "It comes and goes"];
+-  if (/fever|hot/.test(t)) return ["I measured my temperature", "I feel weak too", "I have a cough too"];
+-  if (/pain|hurt|ache/.test(t)) return ["Sharp pain", "Dull ache", "Burning feeling"];
+-  return ["It started today", "A few days ago", "It comes and goes"];
+-}
++/* backup when the AI cannot be reached: one question at a time, never repeated */
++const BASIC = [
++  "When did it start?",
++  "Where in your body do you feel it, and how bad is it from 0 to 10?",
++  "Is it getting better, worse, or staying the same? Anything else with it?",
++  "Are you taking any medicine, and do you have any allergies?",
++  "Thank you. Open Summary and show it to the nurse or doctor.",
++];
++let basicStep = 0;
++const nextBasicQuestion = () => BASIC[Math.min(basicStep++, BASIC.length - 1)];
+ 
+ $("#sendBtn").addEventListener("click", () => { const v = $("#composerText").value; sendFromComposer(v); });
+ $("#composerText").addEventListener("keydown", (e) => {
+@@ -300,7 +292,7 @@ $("#photoInput").addEventListener("change", (e) => {
+             const dataUrl = cv.toDataURL("image/jpeg", 0.82);
+             pendingPhoto = { dataUrl, mime: "image/jpeg" };
+             $("#photoPreview").src = dataUrl; $("#photoWrap").hidden = false;
+-            $("#composerText").placeholder = "Add anything about the photo (when itstarted, pain, spreading…) then press send.";
++            $("#composerText").placeholder = "Add anything about the photo (when it started, pain, spreading…) then press send.";
+             toast("Photo ready — not saved. Add a sentence, then send.");
+           }},
+         ]);
+@@ -320,7 +312,7 @@ $("#gpsBtn").addEventListener("click", () => {
+   st.textContent = "Asking for location permission… (used only to find nearby facilities)";
+   navigator.geolocation.getCurrentPosition(
+     (p) => {
+-      state.location = { lat: p.coords.latitude, lon: p.coords.longitude, src: "gps" }; save();
++      state.location = { lat: p.coords.latitude, lon: p.coords.longitude, src: "gps" };
+       st.textContent = "Location found. Now tap “Find facilities”. Exact coordinates are not stored with your summary.";
+     },
+     () => { st.textContent = "Location permission declined — no problem. Type your province, town or a nearby landmark instead."; $("#manualLoc").hidden = false; },
+@@ -357,10 +349,10 @@ async function findFacilities() {
+     }));
+     return;
+   }
+-  state.location = { lat: coords.lat, lon: coords.lon, src: state.location?.src || "manual" }; save();
++  state.location = { lat: coords.lat, lon: coords.lon, src: state.location?.src || "manual" };
+   st.textContent = "Found facilities near you — public facilities first. Phone to confirm before travelling.";
+   try {
+-    const r = await fetch(`/api/facilities?lat=${coords.lat}&lon=${coords.lon}&type=${type}`);
++    const r = await fetch(`${API}/api/facilities?lat=${coords.lat}&lon=${coords.lon}&type=${type}`);
+     if (!r.ok) throw 0;
+     const data = await r.json();
+     (data.facilities || []).slice(0, 8).forEach((f) => list.appendChild(facilityCard(f)));
+@@ -407,7 +399,7 @@ MED_CATS.forEach((c) => {
+ $$("#safetyGrid input").forEach((cb) => {
+   cb.checked = !!state.safety[cb.dataset.safety];
+   cb.addEventListener("change", () => {
+-    state.safety[cb.dataset.safety] = cb.checked; save(); updateSafetyNote();
++    state.safety[cb.dataset.safety] = cb.checked; updateSafetyNote();
+   });
+ });
+ function updateSafetyNote() {
+@@ -501,17 +493,14 @@ $("#clearDataBtn").addEventListener("click", () => {
+   openSheet("Clear everything on this device?", "<p>This deletes your conversation, severity, safety answers and location from this browser. Photos were never stored. This cannot be undone.</p>",
+     [{ label: "Keep my data", cls: "ghost" },
+      { label: "Yes, clear it all", cls: "primary", fn: () => {
+-       state = { messages: [], severity: 0, safety: {}, emergency: false, location: null, started: false };
+-       localStorage.removeItem(KEY); clearPhoto();
+-       $("#emergencyBanner").hidden = true;
+-       $$("#safetyGrid input").forEach((c) => (c.checked = false)); updateSafetyNote();
+-       renderHistory(); toast("Cleared. Fresh start.");
++       newVisit(); toast("Cleared. Fresh start.");
+      }}]);
+ });
+ 
+ /* ---------- init ---------- */
+-if (state.emergency) $("#emergencyBanner").hidden = false;
+-renderHistory();
++greet();
++// Coming back through the browser's back/forward cache also starts clean.
++addEventListener("pageshow", (e) => { if (e.persisted) newVisit(); });
+ 
+ /* ---------- PWA ---------- */
+ let deferredPrompt = null;
+diff --git a/index.html b/index.html
+index 6aa9245..c546135 100644
+--- a/index.html
++++ b/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+-<meta name="theme-color" content="#07070A">
++<meta name="theme-color" content="#EAF3F2">
+ <meta name="description" content="PixelProTech Health — patient understanding, clinical intake, healthcare navigation & medicine discovery. No shame. No judgement. Just help.">
+ <title>PixelProTech Health</title>
+ <link rel="icon" href="icon-192.png">
+@@ -11,9 +11,9 @@
+ <link rel="manifest" href="manifest.webmanifest">
+ <meta name="mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-capable" content="yes">
+-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
++<meta name="apple-mobile-web-app-status-bar-style" content="default">
+ <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
++<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
+ <link rel="stylesheet" href="styles.css">
+ </head>
+ <body>
+@@ -48,9 +48,12 @@
+   <main id="screens">
+     <!-- ============ CHAT / INTAKE ============ -->
+     <section class="screen active" id="screen-home">
++      <div class="welcome" aria-hidden="true">
++        <p class="welcome-title">Your private consultation</p>
++        <svg class="pulse-line" viewBox="0 0 320 40"><path d="M0 20H110l10-6 8 6h10l8-17 10 32 8-15h14l9-7 10 7H320"/></svg>
++      </div>
+       <div class="chat" id="chat" aria-live="polite"></div>
+       <div class="dock">
+-      <div class="starters" id="starters"></div>
+       <div class="photo-preview-wrap" id="photoWrap" hidden>
+         <img id="photoPreview" alt="Your uploaded photo preview">
+         <div>
+@@ -163,7 +166,7 @@
+       </div>
+       <div class="card">
+         <strong>Your data on this device</strong>
+-        <p class="card-note">This conversation is kept in this browser on this device only. No account, no ads, no selling health information. Photos are not saved by default.</p>
++        <p class="card-note">This conversation is not saved. It clears when you close or reload the app, so copy or download your summary first. No account, no ads, no selling health information. Photos are not saved by default.</p>
+         <button class="btn danger-ghost" id="clearDataBtn">Clear my conversation &amp; photo</button>
+       </div>
+     </section>
+diff --git a/manifest.webmanifest b/manifest.webmanifest
+index c1d0c87..662568c 100644
+--- a/manifest.webmanifest
++++ b/manifest.webmanifest
+@@ -7,8 +7,8 @@
+   "scope": "/",
+   "display": "standalone",
+   "orientation": "portrait",
+-  "background_color": "#07070A",
+-  "theme_color": "#07070A",
++  "background_color": "#EAF3F2",
++  "theme_color": "#EAF3F2",
+   "lang": "en-ZA",
+   "categories": ["health", "medical"],
+   "icons": [
+diff --git a/styles.css b/styles.css
+index 0ecd90d..25e0676 100644
+--- a/styles.css
++++ b/styles.css
+@@ -318,3 +318,63 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
+ .tools .sendbtn{margin-left:auto;flex-shrink:0}
+ #screen-home .chat>*{scroll-margin-bottom:300px}
+ #screen-home .followups{display:flex;flex-wrap:wrap;gap:8px}
++
++/* ---------- luxury hospital glass ---------- */
++:root{color-scheme:light;
++  --bg:#EAF3F2;--ink:#10302F;--muted:#4F6B6A;--faint:#63807F;
++  --surface:rgba(255,255,255,.58);--surface2:rgba(255,255,255,.72);--surface3:#fff;
++  --teal:#00695C;--teal-dim:rgba(0,150,125,.13);--violet:#5B3FA8;--violet-soft:#5B3FA8;
++  --gold:#B08D46;--amber:#8A5A00;--line:rgba(16,80,76,.16);--danger:#B3172B;
++  --glass:linear-gradient(145deg,rgba(255,255,255,.78),rgba(255,255,255,.42));
++  --shadow:0 20px 50px rgba(22,79,76,.14);
++  font-family:"Manrope",system-ui,sans-serif}
++body{background:linear-gradient(160deg,#F8FBFA,#E4F0EF 55%,#F3EEE3) fixed;color:var(--ink)}
++.glow{opacity:.55}.g1{background:#9FE0D4}.g2{background:#EAD7A8}
++.phone{background:transparent}
++.brandtext strong,.sheet h3,.facility h3,.med-item h3{font-family:"Manrope",system-ui,sans-serif}
++.screen-title,.director-card h3,.welcome-title{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700}
++.screen-title{font-size:30px}
++.appbar,.bottomnav,.card,.facility,.med-item,.medcat,.sheet,#screen-home .composer,.photo-preview-wrap{
++  background:var(--glass);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
++  border:1px solid rgba(255,255,255,.9);box-shadow:var(--shadow)}
++.appbar{border-bottom:1px solid rgba(176,141,70,.45);box-shadow:none}
++.brandmark{border-color:var(--gold)}
++.welcome{text-align:center;padding:6px 0 14px}
++.welcome-title{font-size:28px}
++.pulse-line{width:min(100%,320px);height:34px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linejoin:round}
++.pulse-line path{stroke-dasharray:480;animation:trace 2.4s ease-out both}
++@keyframes trace{from{stroke-dashoffset:480}to{stroke-dashoffset:0}}
++#screen-home .msg.bot{background:var(--glass);border:1px solid #fff;border-left:3px solid var(--gold);border-radius:18px;padding:14px 18px;max-width:90%;box-shadow:0 10px 30px rgba(22,79,76,.1)}
++.msg.user{background:linear-gradient(135deg,#0B5D55,#0F766E);color:#fff}
++#screen-home .composer{border-radius:26px}
++.composer textarea::placeholder{color:var(--faint)}
++.tool,.btn.ghost{background:rgba(255,255,255,.7)}
++.tool.on{color:#fff}
++.sendbtn,.btn.primary{background:linear-gradient(135deg,#0B5D55,#12907F)}
++.btn.teal{color:#fff;box-shadow:none}
++.navitem.active{background:var(--teal-dim)}
++.sheet{background:rgba(250,253,252,.95)}
++.sheet-backdrop{background:rgba(16,48,47,.35)}
++.safety-card{background:linear-gradient(145deg,#FFF8E8,rgba(255,255,255,.6));border-color:#E9D7A8}
++.fac-type.hospital{background:#ECE6FA;color:#43298A}
++.med-warn{background:#FDECEE;border-color:#F1B8C0;color:#7A1023}
++.emergency{background:linear-gradient(135deg,#B3172B,#7E0F20);color:#fff}
++.emergency p{color:#fff}
++.emg-btn{background:#fff;color:#8C0F22}
++.emg-btn.outline{background:transparent;color:#fff;border-color:#fff}
++.btn.danger-ghost{color:var(--danger);border-color:#E0A0A9}
++.principle{background:var(--glass);border-color:var(--gold)}
++@media(min-width:960px){.bottomnav{border-width:0 1px 0 0;box-shadow:none}}
++#screen-home.active{align-items:stretch;gap:0}
++
++/* the page stays still; only the conversation scrolls, so the typing box never covers a reply */
++.phone{height:100dvh;min-height:0;overflow:hidden}
++main{min-height:0;overflow-y:auto;padding-bottom:84px}
++#screen-home.active{height:100%;min-height:0}
++#screen-home .chat{flex:1;min-height:0;overflow-y:auto;margin-bottom:10px}
++#screen-home .chat>*{flex-shrink:0;scroll-margin:0}
++.dock{position:static;flex-shrink:0}
++.composer-note{margin:8px 0 0}
++#screen-home.chatting .welcome{display:none}
++@media(min-width:560px) and (max-width:959px){.phone{height:calc(100dvh - 56px);min-height:0}}
++@media(min-width:960px){.phone{height:100dvh;min-height:0;overflow:hidden}main{overflow-y:auto;padding-bottom:18px}}
+diff --git a/sw.js b/sw.js
+index adaa2b6..36bb008 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ /* PixelProTech Health — service worker. App-shell cache only.
+    Patient data is never cached: /api/ requests always go to the network. */
+-const CACHE = "ppt-health-v5";
++const CACHE = "ppt-health-v6";
+ const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
+   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png",
+   "./logo.webp", "./director.webp"];
+diff --git a/worker.js b/worker.js
+index 0f37f41..12f8c8f 100644
+--- a/worker.js
++++ b/worker.js
+@@ -20,14 +20,13 @@ Rules (non-negotiable):
+ - Special caution: children, infants, pregnancy, older adults, disability, immunocompromised, multimorbidity, polypharmacy.
+ HOW TO TALK (very important):
+ - Talk like a calm, attentive person, not a form. First answer what the patient just said or asked, in one or two sentences that show you understood the specific detail.
+-- Then ask at most 2 questions, chosen by what matters most for THIS complaint. Never ask for something already answered anywhere in the conversation.
++- Then ask one question, at most two, chosen by what matters most for THIS complaint. Never ask for something already answered anywhere in the conversation.
+ - Under 90 words. No headings, no lists, no repeated disclaimers. Simple English, or the patient's language.
+ - When you have the main facts (what, where, since when, how bad, medicines, allergies), stop asking. Say so, give the next step, and suggest they open the summary.
+ 
+ OUTPUT FORMAT:
+ - If an emergency sign may be present, output only [[EMERGENCY]] and nothing else.
+-- Otherwise write your reply, then on a new last line: [[OPTIONS]] answer one | answer two | answer three
+-  (short answers the PATIENT could tap, matching your questions).`;
++- Otherwise write only your reply. Ask your questions inside it, in the conversation. Never list suggested answers.`;
+ 
+ const MODEL = "gemini-3.5-flash-lite";
+ 
+@@ -105,8 +104,8 @@ function fallbackReply(lastUserText = "") {
+     emergency: false,
+     reply: photo
+       ? "🩺 WHAT I UNDERSTAND\nThank you for showing me. I can only describe what is visible — a photo alone cannot establish a diagnosis, and image quality limits what can be seen.\n\n🔍 LET'S CLARIFY\nWhen did this appear? Is it painful, itchy, or neither — and is it spreading? Have you had fever or a new medicine, soap or food recently?\n\n👨‍⚕️ NEXT STEP\nIf it is spreading fast, blistering, painful, or you feel unwell, go to a clinic in person today."
+-      : `🩺 WHAT I UNDERSTAND\nI've noted your words about the ${where} exactly as you said them.\n\n🔍 LET'S CLARIFY\n• When did it start, and is it getting better or worse?\n• How bad is it, 0–10? (use the slider above)\n• Any fever, vomiting, or other symptoms with it?\n• What medicines have you taken for it, and do you have any allergies?\n\nAnswer any of these — “not sure” is fine; unknown stays unknown in your summary.\n\n👨‍⚕️ NEXT STEP\nI'll prepare a clean summary you can take to a nurse or doctor, and help you find the right clinic or pharmacy.`,
+-    followups: photo ? ["It appeared today", "It is spreading", "It is painful"] : ["It started today", "A few days ago", "It comes and goes"],
++      : `🩺 WHAT I UNDERSTAND\nI've noted your words about the ${where} exactly as you said them.\n\n🔍 LET'S CLARIFY\n• When did it start, and is it getting better or worse?\n• How bad is it, 0–10?\n• Any fever, vomiting, or other symptoms with it?\n• What medicines have you taken for it, and do you have any allergies?\n\nAnswer any of these — “not sure” is fine; unknown stays unknown in your summary.\n\n👨‍⚕️ NEXT STEP\nI'll prepare a clean summary you can take to a nurse or doctor, and help you find the right clinic or pharmacy.`,
++    followups: [],
+   };
+ }
+ 
+@@ -150,8 +149,27 @@ async function facilities(env, url) {
+   }
+ }
+ 
++// The GitHub Pages copy of the app calls this Worker from another origin.
++const ORIGINS = ["https://pixelprotech-za.github.io"];
++
+ export default {
+   async fetch(request, env) {
++    const origin = request.headers.get("Origin");
++    const allowed = ORIGINS.includes(origin);
++    if (request.method === "OPTIONS" && allowed)
++      return new Response(null, { status: 204, headers: {
++        "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST",
++        "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", Vary: "Origin" } });
++    const res = await handle(request, env);
++    if (!allowed) return res;
++    const out = new Response(res.body, res);
++    out.headers.set("Access-Control-Allow-Origin", origin);
++    out.headers.append("Vary", "Origin");
++    return out;
++  },
++};
++
++async function handle(request, env) {
+     const url = new URL(request.url);
+     if (url.pathname === "/api/health") return json({ ok: true, ai: env.GEMINI_API_KEY ? "configured" : "not configured (offline intake fallback active)", model: env.GEMINI_MODEL || MODEL });
+     if (url.pathname === "/api/chat" && request.method === "POST") {
+@@ -169,5 +187,4 @@ export default {
+     // Static PWA assets (declare assets.directory="." in wrangler.jsonc)
+     if (env.ASSETS) return env.ASSETS.fetch(request);
+     return new Response("PixelProTech Health API. POST /api/chat · GET /api/facilities · GET /api/health", { status: 200 });
+-  },
+-};
++}
